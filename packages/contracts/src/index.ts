@@ -1,0 +1,419 @@
+import { z } from 'zod';
+
+export const aiProviderStatusSchema = z.object({
+  provider: z.enum(['demo', 'openai', 'ollama', 'lmstudio']),
+  mode: z.enum(['demo', 'cloud', 'local']),
+  model: z.string().nullable(),
+  ready: z.boolean(),
+  availableModels: z.array(z.string()),
+  message: z.string(),
+});
+
+export const emotionalBeatSchema = z.enum([
+  'arrival',
+  'connection',
+  'wonder',
+  'pressure',
+  'rupture',
+  'choice',
+  'loss',
+  'revelation',
+  'return',
+  'aftermath',
+]);
+
+export const albumMemorySchema = z.object({
+  id: z.string(),
+  albumId: z.string(),
+  title: z.string().min(1),
+  sourceText: z.string().min(10),
+  occurredOn: z.string().nullable(),
+  timeLabel: z.string().nullable(),
+  location: z.string().nullable(),
+  people: z.array(z.string()),
+  sensoryDetails: z.array(z.string()),
+  emotionalContext: z.string().nullable().default(null),
+  photoReference: z.string().nullable().default(null),
+  rememberedImage: z.string().nullable().default(null),
+  factualAnchors: z.array(z.string()).default([]),
+  emotionalBeat: emotionalBeatSchema,
+  emotionalIntensity: z.number().int().min(1).max(5),
+  turningPoint: z.boolean(),
+  position: z.number().int().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const directorNoteSchema = z.object({
+  id: z.string(),
+  type: z.enum(['missing_scene', 'emotional_beat', 'context', 'causality', 'character', 'payoff']),
+  question: z.string(),
+  whyItMatters: z.string(),
+  relatedMemoryIds: z.array(z.string()),
+  approach: z.enum(['image', 'transition', 'sensory_detail', 'behavior', 'silence', 'direct_emotion']).default('sensory_detail'),
+  observation: z.string().default(''),
+  priority: z.number().int().min(1).max(5).default(3),
+  status: z.enum(['open', 'answered', 'dismissed']),
+  response: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const narrativeAnalysisSchema = z.object({
+  basedOnRevision: z.number().int().positive(),
+  thesis: z.string(),
+  causalSpine: z.array(z.string()).min(2).max(8),
+  emotionalArc: z.object({
+    openingState: z.string(),
+    pressure: z.string(),
+    turningPoint: z.string(),
+    emergingPayoff: z.string(),
+  }),
+  motifs: z.array(z.string()).min(2).max(6),
+  cinematicAnchors: z.array(
+    z.object({
+      anchor: z.string(),
+      evidence: z.string(),
+      memoryIds: z.array(z.string()),
+    }),
+  ).max(6).default([]),
+  narrativeGaps: z.array(
+    z.object({
+      description: z.string(),
+      betweenMemoryIds: z.array(z.string()).max(2),
+      whyItMatters: z.string(),
+    }),
+  ).max(6).default([]),
+  characterThreads: z.array(
+    z.object({
+      name: z.string(),
+      dramaticRole: z.string(),
+      evolution: z.string(),
+      memoryIds: z.array(z.string()),
+    }),
+  ),
+  directorStatement: z.string(),
+});
+
+export const screenplayLineSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('action'), text: z.string() }),
+  z.object({
+    type: z.literal('dialogue'),
+    character: z.string(),
+    parenthetical: z.string().nullable(),
+    text: z.string(),
+  }),
+  z.object({ type: z.literal('transition'), text: z.string() }),
+]);
+
+export const albumScreenplaySchema = z.object({
+  id: z.string(),
+  albumId: z.string(),
+  albumRevision: z.number().int().positive(),
+  title: z.string(),
+  episodeTitle: z.string(),
+  logline: z.string(),
+  seriesPromise: z.string(),
+  directorIntent: z.string(),
+  createdAt: z.string(),
+  scenes: z.array(
+    z.object({
+      id: z.string(),
+      sequence: z.number().int().positive(),
+      title: z.string(),
+      slugline: z.string(),
+      sourceMemoryIds: z.array(z.string()),
+      emotionalTurn: z.string(),
+      visualMotif: z.string(),
+      groundedDetails: z.array(z.string()).max(10).default([]),
+      illustrationPrompt: z.string(),
+      lines: z.array(screenplayLineSchema).min(5).max(40),
+    }),
+  ).min(2).max(8),
+});
+
+export const memoryAlbumSchema = z.object({
+  id: z.string(),
+  ownerId: z.string(),
+  title: z.string(),
+  theme: z.string(),
+  logline: z.string(),
+  status: z.enum(['assembling', 'directing', 'screenplay']),
+  revision: z.number().int().positive(),
+  palette: z.array(z.string()).length(4),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  memories: z.array(albumMemorySchema),
+  directorNotes: z.array(directorNoteSchema),
+  analysis: narrativeAnalysisSchema.nullable(),
+  screenplay: albumScreenplaySchema.nullable(),
+  previousScreenplays: z.array(albumScreenplaySchema).default([]),
+});
+
+export const MAX_PREVIOUS_SCREENPLAYS = 20;
+
+export const albumSummarySchema = memoryAlbumSchema.pick({
+  id: true,
+  title: true,
+  theme: true,
+  logline: true,
+  status: true,
+  revision: true,
+  updatedAt: true,
+}).extend({ memoryCount: z.number().int().nonnegative() });
+
+export const createAlbumInputSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  theme: z.string().trim().min(2).max(160),
+  logline: z.string().trim().max(300).default('A chapter waiting to reveal its dramatic shape.'),
+});
+
+export const addMemoryInputSchema = z.object({
+  title: z.string().trim().min(2).max(140),
+  sourceText: z.string().trim().min(20).max(8_000),
+  occurredOn: z.string().trim().nullable().default(null),
+  timeLabel: z.string().trim().max(100).nullable().default(null),
+  location: z.string().trim().max(160).nullable().default(null),
+  people: z.array(z.string().trim().min(1).max(100)).max(12).default([]),
+  sensoryDetails: z.array(z.string().trim().min(1).max(180)).max(12).default([]),
+  emotionalContext: z.string().trim().max(1_000).nullable().default(null),
+  photoReference: z.string().trim().max(1_000).nullable().default(null),
+  rememberedImage: z.string().trim().max(500).nullable().default(null),
+  factualAnchors: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
+  emotionalBeat: emotionalBeatSchema.default('connection'),
+  emotionalIntensity: z.number().int().min(1).max(5).default(3),
+  turningPoint: z.boolean().default(false),
+});
+
+export const updateMemoryInputSchema = addMemoryInputSchema.partial().refine((value) => Object.keys(value).length > 0);
+
+export const reorderMemoriesInputSchema = z.object({
+  memoryIds: z.array(z.string()).min(1).refine((ids) => new Set(ids).size === ids.length, 'Memory ids must be unique.'),
+});
+
+export const answerDirectorNoteInputSchema = z.object({
+  response: z.string().trim().min(2).max(2_000),
+});
+
+export const generateScreenplayInputSchema = z.object({
+  directorIntent: z.string().trim().min(2).max(1_000).default('Find the pilot episode hiding inside this chronology.'),
+});
+
+export type AiProviderStatus = z.infer<typeof aiProviderStatusSchema>;
+export type EmotionalBeat = z.infer<typeof emotionalBeatSchema>;
+export type AlbumMemory = z.infer<typeof albumMemorySchema>;
+export type DirectorNote = z.infer<typeof directorNoteSchema>;
+export type NarrativeAnalysis = z.infer<typeof narrativeAnalysisSchema>;
+export type ScreenplayLine = z.infer<typeof screenplayLineSchema>;
+export type AlbumScreenplay = z.infer<typeof albumScreenplaySchema>;
+export type MemoryAlbum = z.infer<typeof memoryAlbumSchema>;
+export type AlbumSummary = z.infer<typeof albumSummarySchema>;
+export type CreateAlbumInput = z.infer<typeof createAlbumInputSchema>;
+export type AddMemoryInput = z.infer<typeof addMemoryInputSchema>;
+export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
+export type ReorderMemoriesInput = z.infer<typeof reorderMemoriesInputSchema>;
+export type AnswerDirectorNoteInput = z.infer<typeof answerDirectorNoteInputSchema>;
+export type GenerateScreenplayInput = z.infer<typeof generateScreenplayInputSchema>;
+
+const createdAt = '2026-07-14T00:00:00.000Z';
+
+export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
+  id: 'album-last-summer',
+  ownerId: 'local-studio',
+  title: 'The Summer We Missed the Train',
+  theme: 'Friendship changing shape at the edge of adulthood',
+  logline: 'Three friends cross a city through one impossible night, pretending morning will not ask them to choose different lives.',
+  status: 'screenplay',
+  revision: 3,
+  palette: ['#111827', '#7C3AED', '#FB7185', '#FDE68A'],
+  createdAt,
+  updatedAt: createdAt,
+  memories: [
+    {
+      id: 'memory-platform',
+      albumId: 'album-last-summer',
+      title: 'The missed train',
+      sourceText: 'We reached the platform as the last train pulled away. Nobody admitted whose fault it was. For a minute we just watched our reflections shake in the dark glass.',
+      occurredOn: '2019-08-17',
+      timeLabel: '11:48 PM',
+      location: 'Central station',
+      people: ['Maya', 'Jonah'],
+      sensoryDetails: ['hot metal rail', 'departure chime', 'rain caught in fluorescent light'],
+      emotionalContext: 'Annoyed at first, then strangely relieved that the night was no longer going according to plan.',
+      photoReference: null,
+      rememberedImage: 'Our three reflections shaking together in the train’s dark windows as it left.',
+      factualAnchors: ['We missed the last train', 'Nobody admitted whose fault it was'],
+      emotionalBeat: 'rupture',
+      emotionalIntensity: 3,
+      turningPoint: true,
+      position: 0,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: 'memory-rooftop',
+      albumId: 'album-last-summer',
+      title: 'The rooftop confession',
+      sourceText: 'At two in the morning we climbed the hotel fire escape. Maya said she had accepted a job overseas. Jonah kept photographing the empty street instead of looking at her.',
+      occurredOn: '2019-08-18',
+      timeLabel: '2:06 AM',
+      location: 'Riverside Hotel roof',
+      people: ['Maya', 'Jonah'],
+      sensoryDetails: ['wet concrete', 'red aircraft lights', 'a camera shutter between sentences'],
+      emotionalContext: 'I wanted her to be excited, but the news made the future feel suddenly close.',
+      photoReference: 'The photograph Jonah took of the empty street during the conversation.',
+      rememberedImage: 'Jonah photographing the empty street instead of looking at Maya.',
+      factualAnchors: ['Maya had accepted a job overseas', 'Jonah kept taking photographs'],
+      emotionalBeat: 'revelation',
+      emotionalIntensity: 5,
+      turningPoint: true,
+      position: 1,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: 'memory-dawn',
+      albumId: 'album-last-summer',
+      title: 'Breakfast at dawn',
+      sourceText: 'We ate fries at the twenty-four-hour diner and talked only about old movies. When the first bus arrived, each of us took a different seat although the whole bus was empty.',
+      occurredOn: '2019-08-18',
+      timeLabel: '5:31 AM',
+      location: 'Orchid Diner',
+      people: ['Maya', 'Jonah'],
+      sensoryDetails: ['cold coffee', 'pink sunrise on chrome', 'salt on the table'],
+      emotionalContext: 'Exhausted and careful, as if saying the wrong thing would make the night end faster.',
+      photoReference: null,
+      rememberedImage: 'The three of us sitting apart on an otherwise empty bus.',
+      factualAnchors: ['We talked only about old movies', 'Each of us took a different seat'],
+      emotionalBeat: 'aftermath',
+      emotionalIntensity: 4,
+      turningPoint: false,
+      position: 2,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  ],
+  directorNotes: [
+    {
+      id: 'note-silence',
+      type: 'missing_scene',
+      question: 'What happened in the silence between leaving the roof and entering the diner?',
+      whyItMatters: 'That unseen walk may contain the choice everyone avoids naming.',
+      relatedMemoryIds: ['memory-rooftop', 'memory-dawn'],
+      approach: 'transition',
+      observation: 'The album cuts from the rooftop confession directly to the diner.',
+      priority: 1,
+      status: 'open',
+      response: null,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: 'note-photo',
+      type: 'payoff',
+      question: 'Did Jonah ever show anyone the photograph he took during Maya’s confession?',
+      whyItMatters: 'The camera can become a visual promise that pays off later in the series.',
+      relatedMemoryIds: ['memory-rooftop'],
+      approach: 'image',
+      observation: 'The camera shutter is the clearest repeated behavior in the rooftop memory.',
+      priority: 2,
+      status: 'open',
+      response: null,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  ],
+  analysis: {
+    basedOnRevision: 3,
+    thesis: 'A friendship can end long before anyone leaves; the final night is when the characters finally see the distance already between them.',
+    causalSpine: [
+      'Missing the last train traps the friends inside one unscheduled night.',
+      'The delay gives Maya no excuse to postpone revealing her departure.',
+      'Jonah turns the revelation into an image because he cannot answer it.',
+      'At dawn, physical distance quietly replaces the intimacy they refuse to discuss.',
+    ],
+    emotionalArc: {
+      openingState: 'Playful blame conceals the fear that their shared rhythm is breaking.',
+      pressure: 'The city empties as the truth becomes impossible to outrun.',
+      turningPoint: 'Maya names the future while Jonah hides behind the camera.',
+      emergingPayoff: 'The empty bus makes their separation visible before it becomes official.',
+    },
+    motifs: ['departures', 'reflections in glass', 'photographs taken instead of answers', 'empty seats'],
+    cinematicAnchors: [
+      {
+        anchor: 'Reflections and empty seats',
+        evidence: 'The first memory lingers on three reflections; the last lingers on three separate seats.',
+        memoryIds: ['memory-platform', 'memory-dawn'],
+      },
+      {
+        anchor: 'The camera shutter',
+        evidence: 'Jonah photographs the street during Maya’s announcement instead of looking at her.',
+        memoryIds: ['memory-rooftop'],
+      },
+    ],
+    narrativeGaps: [
+      {
+        description: 'The walk from the rooftop to the diner is absent.',
+        betweenMemoryIds: ['memory-rooftop', 'memory-dawn'],
+        whyItMatters: 'The missing transition may contain the first visible consequence of Maya’s announcement.',
+      },
+    ],
+    characterThreads: [
+      { name: 'Maya', dramaticRole: 'the first to choose a future', evolution: 'from apology to ownership', memoryIds: ['memory-platform', 'memory-rooftop', 'memory-dawn'] },
+      { name: 'Jonah', dramaticRole: 'the witness who substitutes images for speech', evolution: 'from observer to keeper of a consequential image', memoryIds: ['memory-rooftop', 'memory-dawn'] },
+    ],
+    directorStatement: 'Play the night as a comedy whose negative space is a breakup. The audience should feel the loss one beat before the characters permit themselves to.',
+  },
+  screenplay: {
+    id: 'screenplay-last-summer-r3',
+    albumId: 'album-last-summer',
+    albumRevision: 3,
+    title: 'THE SUMMER WE MISSED THE TRAIN',
+    episodeTitle: 'Pilot — Last Service',
+    logline: 'A missed train gives three lifelong friends one final night to avoid the truth that their lives have already begun to separate.',
+    seriesPromise: 'Each episode revisits a remembered night from a different point of view, revealing that the group’s shared history was never shared in quite the same way.',
+    directorIntent: 'Let the pilot begin as an accident and end as an unspoken choice.',
+    createdAt,
+    scenes: [
+      {
+        id: 'scene-platform',
+        sequence: 1,
+        title: 'Last service',
+        slugline: 'INT. CENTRAL STATION — NIGHT',
+        sourceMemoryIds: ['memory-platform'],
+        emotionalTurn: 'Irritation becomes the first glimpse of real separation.',
+        visualMotif: 'Their reflections remain together after the train has gone.',
+        groundedDetails: ['The last train pulled away', 'Three reflections shook in the dark glass', 'Nobody admitted fault'],
+        illustrationPrompt: 'Cinematic empty railway platform at midnight, three young adults reflected in black train windows, rain and fluorescent light, restrained violet and amber palette.',
+        lines: [
+          { type: 'action', text: 'The last train slides away without urgency. Three reflections tremble across its black windows.' },
+          { type: 'dialogue', character: 'JONAH', parenthetical: null, text: 'Technically, we made it to the train.' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: 'watching it leave', text: 'That is not what making it means.' },
+          { type: 'action', text: 'The departure board erases their destination. For a second, it shows only blank amber squares.' },
+          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'We have the whole night.' },
+          { type: 'action', text: 'Maya looks at both of them. The sentence lands like a threat disguised as a gift.' },
+        ],
+      },
+      {
+        id: 'scene-rooftop',
+        sequence: 2,
+        title: 'The photograph',
+        slugline: 'EXT. RIVERSIDE HOTEL ROOF — PRE-DAWN',
+        sourceMemoryIds: ['memory-rooftop', 'memory-dawn'],
+        emotionalTurn: 'A future is announced; no one volunteers to follow.',
+        visualMotif: 'A camera flash briefly makes the empty city look occupied.',
+        groundedDetails: ['Maya accepted a job overseas', 'Jonah photographed the empty street', 'The first bus was empty'],
+        illustrationPrompt: 'Rain-dark hotel rooftop before dawn, three friends separated by negative space, camera flash, distant red aircraft lights, cinematic realism.',
+        lines: [
+          { type: 'action', text: 'Maya stands at the roof’s edge. Jonah raises his camera toward the empty avenue below.' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: null, text: 'I said yes to London.' },
+          { type: 'action', text: 'The shutter clicks. Nobody moves.' },
+          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'When were you going to tell us?' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: 'quietly', text: 'I just did.' },
+          { type: 'action', text: 'Far below, the first bus of morning turns the corner. Every window is empty.' },
+          { type: 'transition', text: 'CUT TO: THE SAME THREE FRIENDS — SEATED APART.' },
+        ],
+      },
+    ],
+  },
+});

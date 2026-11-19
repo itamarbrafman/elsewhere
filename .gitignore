@@ -1,0 +1,12 @@
+node_modules
+.pnpm-store
+.next
+dist
+coverage
+.env*
+*.log
+.DS_Store
+apps/api/data
+!.env.example
+.claude/launch.json
+*.tsbuildinfo

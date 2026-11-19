@@ -1,0 +1,21 @@
+{
+  "name": "elsewhere-narrative-studio",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "predev": "pnpm --filter @elsewhere/contracts build",
+    "dev": "concurrently -n web,api -c magenta,cyan \"pnpm --filter @elsewhere/web dev\" \"pnpm --filter @elsewhere/api dev\"",
+    "build": "pnpm --filter @elsewhere/contracts build && pnpm --filter @elsewhere/api build && pnpm --filter @elsewhere/web build",
+    "lint": "pnpm --filter @elsewhere/web lint && pnpm --filter @elsewhere/api lint",
+    "typecheck": "pnpm --filter @elsewhere/contracts build && pnpm --filter @elsewhere/contracts typecheck && pnpm --filter @elsewhere/api typecheck && pnpm --filter @elsewhere/web typecheck",
+    "test": "pnpm --filter @elsewhere/contracts build && pnpm --filter @elsewhere/contracts test && pnpm --filter @elsewhere/api test && pnpm --filter @elsewhere/web test"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "typescript": "^6.0.3"
+  }
+}

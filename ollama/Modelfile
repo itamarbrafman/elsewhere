@@ -1,0 +1,5 @@
+FROM qwen3:8b
+
+# Elsewhere sends a sizeable JSON Schema plus canon context to each specialist.
+# The default 4K context is too small for later world-building stages.
+PARAMETER num_ctx 8192
