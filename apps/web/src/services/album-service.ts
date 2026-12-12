@@ -3,6 +3,7 @@ import {
   addMemoryInputSchema,
   albumSummarySchema,
   answerDirectorNoteInputSchema,
+  answerNotQuiteInputSchema,
   createAlbumInputSchema,
   draftMemoriesInputSchema,
   generateScreenplayInputSchema,
@@ -12,10 +13,12 @@ import {
   reorderMemoriesInputSchema,
   reviewScreenplayLineInputSchema,
   updateMemoryInputSchema,
+  updateNotebookPersonInputSchema,
   type AddMemoriesInput,
   type AddMemoryInput,
   type AlbumSummary,
   type AnswerDirectorNoteInput,
+  type AnswerNotQuiteInput,
   type CreateAlbumInput,
   type GenerateScreenplayInput,
   type MemoryAlbum,
@@ -23,6 +26,7 @@ import {
   type ReorderMemoriesInput,
   type ReviewScreenplayLineInput,
   type UpdateMemoryInput,
+  type UpdateNotebookPersonInput,
 } from '@elsewhere/contracts';
 
 const configuredApiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '');
@@ -176,4 +180,58 @@ export async function uploadPhoto(photo: Blob): Promise<string> {
 
 export function photoUrl(photoId: string): string {
   return `${apiBase}/photos/${encodeURIComponent(photoId)}`;
+}
+
+function memoryPath(albumId: string, memoryId: string): string {
+  return `/albums/${albumId}/memories/${memoryId}`;
+}
+
+async function memoryAction(albumId: string, memoryId: string, action: string, expectedRevision: number, body?: unknown): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `${memoryPath(albumId, memoryId)}${action}`,
+    { headers: basedOn(expectedRevision), method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+    (value) => memoryAlbumSchema.parse(value),
+  );
+}
+
+export async function askNextQuestion(albumId: string, memoryId: string, expectedRevision: number): Promise<MemoryAlbum> {
+  return memoryAction(albumId, memoryId, '/director/next', expectedRevision);
+}
+
+export async function buildNotebook(albumId: string, memoryId: string, expectedRevision: number): Promise<MemoryAlbum> {
+  return memoryAction(albumId, memoryId, '/notebook', expectedRevision);
+}
+
+export async function tellStory(albumId: string, memoryId: string, expectedRevision: number): Promise<MemoryAlbum> {
+  return memoryAction(albumId, memoryId, '/notebook/story', expectedRevision);
+}
+
+export type NotebookLineAction = 'not-quite' | 'remove' | 'true';
+
+export async function reviewNotebookLine(
+  albumId: string,
+  memoryId: string,
+  lineId: string,
+  action: NotebookLineAction,
+  expectedRevision: number,
+): Promise<MemoryAlbum> {
+  return memoryAction(albumId, memoryId, `/notebook/lines/${encodeURIComponent(lineId)}/${action}`, expectedRevision);
+}
+
+export async function answerNotQuite(
+  albumId: string,
+  memoryId: string,
+  lineId: string,
+  input: AnswerNotQuiteInput,
+  expectedRevision: number,
+): Promise<MemoryAlbum> {
+  return memoryAction(albumId, memoryId, `/notebook/lines/${encodeURIComponent(lineId)}/not-quite/answer`, expectedRevision, answerNotQuiteInputSchema.parse(input));
+}
+
+export async function updateNotebookPerson(albumId: string, memoryId: string, input: UpdateNotebookPersonInput, expectedRevision: number): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `${memoryPath(albumId, memoryId)}/notebook/people`,
+    { headers: basedOn(expectedRevision), method: 'PATCH', body: JSON.stringify(updateNotebookPersonInputSchema.parse(input)) },
+    (value) => memoryAlbumSchema.parse(value),
+  );
 }

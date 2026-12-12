@@ -1,6 +1,20 @@
 # Elsewhere: product direction
 
-Written 2026-11-19 after a full review of the project. Ordered by importance.
+## The direction since 2026-12-12
+
+The heart of Elsewhere is the director: a storyteller who draws a memory out of the person with one careful question at a time, the way a theatre director uses sense memory with an actor. What the director makes is a **memory notebook**, honest raw material for one memory that the person can see, play with and correct. Outputs are ways of telling the notebook. The main one is a short second-person story that leaves the memory in the listener's imagination; the screenplay is one export among others. The product should feel simple and gentle, with a hazy-memory feel.
+
+This phase does not change models (`gemma4:12b` stays the default, and `demo` runs everything). It works on everything around the model, so that a better model later only makes good output better. See `docs/notebook-plan.md` for what was built and `DIRECTOR_MASTER_PROMPT.md` for the director's rules.
+
+How this answers the review below:
+- **The contradiction between "never invent" and the screenplay format** is resolved by making the notebook the primary object. Imagined lines are allowed only as connective texture, are shown faint, and are checked in code.
+- **The director's questions are the strongest part**, so they are now the whole first experience: about five questions, then the notebook.
+- **Input effort** is one line, with the director asking for the rest.
+- **The end product** is a story you can hear, which is shorter and more personal than a screenplay.
+
+---
+
+The review below was written on 2026-11-19 after a full look at the project, ordered by importance.
 
 ## Where the product stands
 
@@ -47,8 +61,8 @@ Either make "your memories never leave your device" a headline feature and accep
 |---|---|---|
 | 1 | Test with real memories | Not started |
 | 2 | Remembered / imagined lines | Implemented 2026-11-19 |
-| 3 | Director session as the main experience | Implemented 2026-11-19 |
+| 3 | Director session as the main experience | Implemented 2026-11-19; per-memory session with a notebook, 2026-12-12 |
 | 4 | Easier input | Implemented 2026-11-19 |
-| 5 | Shareable end product | Not started |
+| 5 | Shareable end product | Second-person story with read-aloud, 2026-12-12; printable and audio versions not started |
 | 6 | Pick one audience | Not started |
 | 7 | Privacy positioning | Not started |

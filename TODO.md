@@ -48,12 +48,27 @@ From the project review on 2026-11-19. Already fixed: album store path (data now
 - [ ] Move storage from JSON to Postgres. `docker-compose.yml` already defines Postgres and Redis, but nothing uses them.
 - [x] Optimistic revision conflicts (done 2026-11-19). Every change sends `If-Match: "<revision>"`. A stale view gets a 409, sees a message, and the album reloads automatically. Saves are compare-and-set on `updatedAt`. Director and screenplay generation apply their results to the latest album, so edits made while the model is working are kept, and the new cut is shown as stale if the timeline changed.
 
+## Director and notebook (2026-12-12, branch `feat/memory-notebook`)
+
+- [x] Director rewritten around sense memory: one short question at a time, private subtext, about five questions then the notebook.
+- [x] Memory notebook with remembered / hazy / imagined lines checked in code, elicited flags, quotes only when given.
+- [x] Not quite, Remove and That's true; tap a name to fix or remove it. Removed lines never return in any telling.
+- [x] Second-person story with on-device read-aloud; stale when the notebook changes.
+- [x] Screenplay told from notebooks: beat outline, then dialogue per scene; a scene must give everyone named on its memories a line.
+- [x] Hazy-memory UI: warm and dusk palettes, grain, light leaks, blur-in, dissolve, reduced-motion support.
+- [x] First run on `gemma4:12b` (2026-12-12). Director questions take 5–15 s, a notebook ~25–45 s, a story ~20–55 s (a short first draft gets one longer retry), and a two-memory screenplay ~3.5 min. Fixed from that run: repeated director approaches (now rejected and retried), word endings in the evidence check ("gives"/"giving"), quotes not attributed, thin stories, duplicate screenplay scenes, packed action blocks, "(hazy)" labels and repeated lines in scenes, and backed action lines labelled imagined.
+- [ ] Still seen on `gemma4:12b`: sluglines can misspell supplied places ("HERZLZ STREET"); stories sometimes turn a hazy detail into "you imagine…"; the model labels some plain answers `hazy` (code only downgrades, never upgrades, notebook lines).
+- [ ] Run more real memories through it, ideally other people's, and judge the notebook and story.
+- [ ] Mark the screenplay view's stale banner with *which* notebook changed.
+- [ ] More tellings: a printable page and an audio file of the story.
+- [ ] The album-wide "Questions" view and the per-memory session overlap; decide whether to keep both.
+
 ## Screenplay quality (open)
 
-- [ ] Try a larger local model (`gemma4:26b`, 16 GB) and compare dialogue against the 12B model.
+- [ ] Try a larger local model (`gemma4:26b`, 16 GB) and compare against the 12B model (a later phase).
 - [ ] Raise the per-scene dialogue floor (currently 3) once the model handles it.
-- [ ] Require everyone listed in a memory's `people` to appear in that memory's scene.
-- [ ] Add a Claude (Anthropic API) provider. Needs an Anthropic API key, which is separate from a Claude subscription.
+- [x] Require everyone listed in a memory's notebook to speak in that memory's scene (2026-12-12).
+- [ ] Add a Claude (Anthropic API) provider (a later phase). Needs an Anthropic API key, which is separate from a Claude subscription.
 - [ ] Delete a memory is still open; so is removing photo files when an album is deleted.
 
 ## Housekeeping

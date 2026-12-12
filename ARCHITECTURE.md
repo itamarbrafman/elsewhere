@@ -2,40 +2,55 @@
 
 ## Product invariant
 
-Elsewhere's path is album → remembering session → ordered timeline → screenplay → line review. The primary object is a memory album, not a conversation. The timeline is the source of truth. The remembering session asks one director question at a time; answers enrich memories or become new ones. Every screenplay line is labelled remembered or imagined, and the user's corrections flow back into the source.
+Elsewhere's main path is **one memory → remembering session → memory notebook → story**. The director asks one short question at a time and keeps a private working guess at what the memory is about. The notebook is the honest raw material for one memory, and every line carries a certainty the person can see and correct. Outputs are tellings of the notebook: the second-person story by default, and the screenplay as an export built from the notebooks of an album in timeline order.
 
-The target question is: “Does this feel like a living film that could only come from this person’s memories?”
+The target question is: "Did this bring my memory back a little clearer, without inventing anything I didn't know about?"
 
 ## State model
 
-An album owns two primary layers:
+An album owns:
 
-1. **Source cut** — ordered memories containing what happened, sensory details, emotions, photo reference, and optional scene coordinates.
-2. **Screenplay cut** — a cinematic artifact derived from an exact album revision.
+1. **Source:** ordered memories (what happened, sensory details, emotions, photo, optional date, place and people) and answered director notes, including corrections and confirmations from the notebook. Every source change increments `album.revision`.
+2. **Notebooks** (`album.notebooks`, one per memory): title, people, moments of lines with certainty `remembered | hazy | imagined`, an `elicited` flag, an optional review (`confirmed | corrected`), quoted words only when the person gave them, `removedLines` and `removedPeople`, and the one open *Not quite* question. A notebook has its own `revision`. It is *behind* (`isNotebookBehind`) when its memory was edited or answered after it was written.
+3. **Outputs:** the story (`notebook.story`) records the notebook revision it was told from and is stale after that. The screenplay records `albumRevision` and `notebookRevisions`, and is stale when either moves on. The previous 20 screenplay cuts are kept.
+4. **Director's private subtext** (`album.directorPrivate`): stored with the album and stripped from every API response by a `preSerialization` hook in `routes/album-routes.ts`.
 
-Adding or editing a memory or reordering the timeline increments `album.revision`. Screenplays record the revision they used and are marked stale when the timeline changes.
+| Action | album.revision | notebook.revision |
+|---|---|---|
+| Add, edit or reorder memories; answer a director question | +1 | n/a |
+| Build or rebuild a notebook | no change | +1 (starts at 1) |
+| *Not quite* answer, *That's true*, fix or remove a person | +1 | +1 |
+| *Remove* a line | no change | +1 |
+| Ask the next question, open *Not quite*, tell the story | no change | no change |
+
+Every change sends `If-Match: "<album revision>"`, and a stale view gets a 409 and reloads.
 
 ## Request flow
 
 ```text
-Next.js studio
-  -> typed service + Zod response validation
+Next.js (remember-flow and narrative-studio containers)
+  -> typed service + Zod response validation (services/album-service.ts)
   -> Fastify album route
-  -> album/director/screenplay service
-  -> structured agent adapter (OpenAI, Ollama, LM Studio, or demo)
-  -> AlbumRepository
-  -> atomic local JSON file
+  -> memory director / notebook / story / screenplay service
+  -> structured agent (Ollama, LM Studio, OpenAI) or the service's demo fallback
+  -> provenance checks in code
+  -> AlbumRepository -> atomic local JSON file
 ```
 
-The browser never receives provider credentials and never calls model APIs directly.
+The browser never receives provider credentials or the director's subtext, and never calls model APIs directly.
 
 ## Agent topology
 
-### Screenplay Director
+All agents share `agents/director-master-prompt.ts` (mirrored in `DIRECTOR_MASTER_PROMPT.md`). Each returns Zod-validated structured output, and the local runner retries once with the validation errors.
 
-Reads only the current ordered memory timeline plus non-factual album framing. It returns a multi-scene screenplay with filmable action, dialogue, and visual description. Supplied facts are binding. The service rejects scenes without valid source-memory identifiers and derives grounding directly from stored memories.
+- **Memory Director** (`POST /albums/:id/memories/:memoryId/director/next`): returns `{ subtext, lingerOn, approach, question }`. The schema is built per call and rejects a question that names something the person never gave (`unsuppliedNames`), states what the memory is about, or is not a single question.
+- **Memory Notebook** (`POST …/notebook`): drafts the title, people and moments. The service then checks every line in code (`checkCertainty`, `isElicited`, `isQuotedInEvidence`, `matchesRemoved`), keeps reviewed lines exactly, and drops removed lines and statements of meaning.
+- **Second Person Story** (`POST …/notebook/story`): drafts the paragraphs. Sentences that bring back a removed line or a name the notebook never had are dropped.
+- **Screenplay Beat Outline** then **Screenplay Scene** (`POST /albums/:id/screenplay`): one outline call, then one call per scene. The scene schema is built per scene and requires a dialogue line from everyone named on its memories. Any memory without a current notebook gets one first.
+- **Narrative Director** (`POST /albums/:id/direct`): the older album-wide analysis and questions, still shown in the studio's "Questions" view.
+- **Memory Splitter** (`POST /memory-drafts`): splits a long account into memories in the person's own words.
 
-Workflow control stays in TypeScript. Zod schemas define both model output and persistent application state. Local structured responses receive one repair attempt before an actionable provider error is returned.
+In `demo` mode each service uses its own deterministic fallback: a question bank ordered by sense, a notebook made of the person's sentences turned into second person (quotes kept verbatim), and a story told from the notebook.
 
 ## Persistence
 
@@ -48,7 +63,8 @@ Before multi-user deployment, replace this adapter with transactional PostgreSQL
 - The current implementation generates illustration briefs, not final scene pixels.
 - The director may elevate framing, rhythm, juxtaposition, and subtext; it may not replace names, places, events, chronology, objects, actions, or outcomes with invented alternatives.
 - Missing connective material remains missing unless the user adds it to a memory.
-- A screenplay is an interpretation, never a replacement for source memories.
+- A notebook, story or screenplay is a telling, never a replacement for source memories. Removed lines never return in any telling.
+- The subtext steers choices; no user-visible text may state it.
 - Old cuts remain inspectable. New memories are allowed to reshape the meaning of earlier scenes.
 - Authentication and cloud storage are intentionally deferred until the deployment audience is known.
 
@@ -56,9 +72,9 @@ Before multi-user deployment, replace this adapter with transactional PostgreSQL
 
 ### Milestone 2 — Editorial control
 
+- More tellings of a notebook: a printable page, an audio piece, a letter to someone in it.
+- Memory deletion, album and notebook export, and scene-level privacy controls.
 - Multiple named screenplay cuts per album with side-by-side comparison.
-- Accept/reject controls for director interpretations and suggested motifs.
-- Memory deletion, album export, and scene-level privacy controls.
 - Optimistic reordering so concurrent edits cannot overwrite chronology.
 
 ### Milestone 3 — Production persistence and jobs

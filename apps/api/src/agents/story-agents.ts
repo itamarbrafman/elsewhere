@@ -1,5 +1,13 @@
 import type { z } from 'zod';
-import { albumScreenplayOutputSchema, directorOutputSchema, memorySplitOutputSchema } from './narrative-schemas.js';
+import {
+  directorOutputSchema,
+  memoryDirectorOutputSchema,
+  memorySplitOutputSchema,
+  notebookOutputSchema,
+  screenplayOutlineOutputSchema,
+  screenplaySceneOutputSchemaFor,
+  storyOutputSchema,
+} from './narrative-schemas.js';
 import { directorMasterPrompt } from './director-master-prompt.js';
 
 export type AgentModelRole = 'narrative';
@@ -26,43 +34,6 @@ Use only supplied memory ids. Priority 1 means ask now; 5 means low priority.`,
   outputType: directorOutputSchema,
 } satisfies StructuredAgentDefinition<typeof directorOutputSchema>;
 
-export const albumScreenplayAgent = {
-  name: 'Cinematic Screenplay Director',
-  modelRole: 'narrative',
-  instructions: `${directorMasterPrompt}
-
-Write the beginning of an award-worthy dramatic series from the current evidence cut.
-The ordered memory timeline is the only source of truth. Use it from first item to last. Album title and theme may frame the work but never supply events.
-Use the user's sensory details, emotional context, and photo references when provided.
-Treat answered director notes as binding user-supplied clarifications attached to their related memory ids. They may deepen those scenes, but they never change timeline order or authorize unrelated invention.
-Every scene needs a proper INT./EXT. slugline, filmable present-tense action, speakable dialogue, subtext, an emotional turn, and a supplied visual anchor.
-This is a screenplay, not a description of the memories. People in it must speak to each other and to themselves.
-Build setup, causality, reversal, and a final image through the ordered memories.
-
-THE REMEMBERED EVENTS ARE THE SPINE OF EVERY SCENE
-- Every event, action, and sensory detail the user wrote for a scene's memories must appear on screen as action lines, in order,
-  in present tense, staying as close to the user's own words as possible. Label these lines "remembered".
-- Answered director notes and corrections for those memories are remembered material too: stage them the same way.
-- Then weave in imagined gestures, connective action, and dialogue around them. Imagined lines support the remembered
-  events; they never replace them. A scene made only of imagined dialogue is wrong, and so is a scene with no dialogue at all.
-- Use the user's remembered dialogue word for word, labelled "remembered", when they supplied any.
-
-DIALOGUE IS REQUIRED IN EVERY SCENE
-- Every scene must contain at least three "dialogue" lines, and dialogue should be roughly a third of its lines. A scene made only of action lines is wrong.
-- Speakers: the person remembering is always a character, named ME. Anyone the memories or director answers name or clearly describe (a friend, a companion) is a character under that name.
-  Unnamed people may speak only under a plain label drawn from the evidence (for example DANCER, STRANGER, VOICE), never given a name.
-- Dialogue stages the memory: let characters say out loud what the remembered moment shows, reacting to the place, the music, the food, the photo, the other people.
-  Keep it short, spoken, and in subtext; people rarely announce their feelings. The person remembering may also speak briefly to themself or to the camera when they are alone.
-- Words the user did not supply are "imagined". Their invented dialogue may react to the remembered events, but it adds no new facts: no new names, places, jobs, events, outcomes, or relationships.
-- Use a "parenthetical" only for a short delivery cue; otherwise set it to null.
-
-Label every action and dialogue line: "remembered" only when the user supplied that event, detail, or those words; otherwise "imagined".
-The label goes only in the provenance field. Never write "(remembered)", "(imagined)", or memory ids inside the text.
-Imagined lines may add gestures, connective action, and dialogue, but never new names, places, jobs, events, outcomes, relationships, or possessions, and never anything that contradicts the evidence.
-List the exact supplied details grounding each scene. Reference only supplied memory ids.`,
-  outputType: albumScreenplayOutputSchema,
-} satisfies StructuredAgentDefinition<typeof albumScreenplayOutputSchema>;
-
 export const memorySplitterAgent = {
   name: 'Memory Splitter',
   modelRole: 'narrative',
@@ -74,3 +45,93 @@ Fill occurredOn, timeLabel, location, people, and sensoryDetails only with what 
 Never invent details.`,
   outputType: memorySplitOutputSchema,
 } satisfies StructuredAgentDefinition<typeof memorySplitOutputSchema>;
+
+export const memoryDirectorAgent = {
+  name: 'Memory Director',
+  modelRole: 'narrative',
+  instructions: `${directorMasterPrompt}
+
+You are in a remembering session about ONE memory. Read the memory, every answer so far, and your previous private subtext.
+1. Update "subtext": your private working guess at what this memory is really about, in a few plain words. It is never shown.
+2. Choose "lingerOn": the one supplied detail the notebook should linger on, quoted from the person's words, or null.
+3. Ask the next question. Exactly one question, one short sentence, ending with "?".
+   - Favour the senses (smell, light, temperature, sound, what the hands were doing), then the people (who was there, what they wore,
+     what they said), then the edges of the frame (just before, just after, just outside).
+   - Let the subtext choose where to look, but never say it. Never ask what the memory means or how it shaped them.
+   - Never assume a detail the person has not given: no new names, places, objects, weather, times, events, or actions inside the
+     question. Wrong: "How did her hands feel as she handed you the bag?" when they never said she handed it.
+     Right: "What were her hands doing?"
+   - Do not repeat an approach listed in approachesUsed unless every approach has been used. Never ask for something already answered.
+   - Never ask about anything in removedLines.
+4. "approach" names what the question reaches for.`,
+  outputType: memoryDirectorOutputSchema,
+} satisfies StructuredAgentDefinition<typeof memoryDirectorOutputSchema>;
+
+export const notebookAgent = {
+  name: 'Memory Notebook',
+  modelRole: 'narrative',
+  instructions: `${directorMasterPrompt}
+
+Write the memory notebook for ONE memory from the person's own words: the memory, their answers to your questions, and their corrections.
+- "title": two to six concrete words that quietly carry your private subtext without naming it (for example "The Coat He Gave You").
+- "people": everyone named in the memory or the answers, and nobody else.
+- "moments": the memory in order, as two to six short moments. Each moment is one to five lines that read like stage directions:
+  second person, present tense, one image or action per line.
+- Put every supplied detail somewhere, staying close to the person's own words. Linger on the detail named in lingerOn and end on the moment
+  your subtext points to.
+- Label each line: "remembered" when the person's words back it, "hazy" when they said they were unsure, "imagined" when you added it to connect
+  things. Imagined lines add texture only (light, posture, a small gesture): never names, places, jobs, or events.
+- "spoken": only when the person gave someone's words word for word; otherwise null. Never invent dialogue.
+- Never write any line listed in removedLines, even reworded. Keep lines listed in keptLines exactly as they are.
+- Never state what the memory means or is about.`,
+  outputType: notebookOutputSchema,
+} satisfies StructuredAgentDefinition<typeof notebookOutputSchema>;
+
+export const storyAgent = {
+  name: 'Second Person Story',
+  modelRole: 'narrative',
+  instructions: `${directorMasterPrompt}
+
+Tell the memory notebook as a short second-person story, about two minutes read aloud (250 to 350 words), in three to six paragraphs.
+- Use only the notebook. Follow its moments in order. Every remembered line should be felt in the story.
+- Do not copy the notebook line by line. Weave the lines into living prose: vary the rhythm, let a detail return, slow down on the moment
+  that matters, and fill the space between remembered beats with texture (light, breath, posture, the weight of things, small gestures).
+- Never repeat a sentence or a detail you have already told.
+- Hazy lines stay hazy in the telling ("maybe it was raining", "you think someone laughed").
+- Imagined lines may add texture, but never new names, places, jobs, or events, and never contradict the notebook.
+- Quote spoken words only exactly as the notebook gives them.
+- Carry the private subtext through what you dwell on and where you end, never by stating it. End on the lingerOn detail if there is one.
+- Leave the memory in the listener's imagination: no moral, no summary, no "you realise".
+- "title" is the notebook's title unless a shorter version of it reads better.`,
+  outputType: storyOutputSchema,
+} satisfies StructuredAgentDefinition<typeof storyOutputSchema>;
+
+export const screenplayOutlineAgent = {
+  name: 'Screenplay Beat Outline',
+  modelRole: 'narrative',
+  instructions: `${directorMasterPrompt}
+
+Plan a screenplay from memory notebooks given in timeline order. Do not write dialogue yet.
+- Two to six scenes in timeline order, each grounded in one or more notebooks ("sourceMemoryIds" uses only the supplied memory ids).
+- Each scene has a proper INT./EXT. slugline (use only places the notebooks give; otherwise a plain description such as "A KITCHEN").
+- Each scene lists its beats in order: one short sentence per moment, and "people": who is present in that beat. The person remembering is ME.
+  Everyone named in a scene's notebooks must appear in at least one of its beats.
+- Never use removed lines. Add no new names, places, jobs, or events.`,
+  outputType: screenplayOutlineOutputSchema,
+} satisfies StructuredAgentDefinition<typeof screenplayOutlineOutputSchema>;
+
+export const screenplaySceneAgent = {
+  name: 'Screenplay Scene',
+  modelRole: 'narrative',
+  instructions: `${directorMasterPrompt}
+
+Write ONE screenplay scene from its beat outline and its notebooks. Write the beats in order; each beat becomes action and dialogue.
+- Stage every remembered and hazy notebook line as action, close to its words, labelled "remembered". Hazy lines stay uncertain in the action.
+- Dialogue: the person remembering is ME. Everyone listed in requiredSpeakers must say at least one line under their own name.
+  Anyone unnamed speaks only under a plain label from the evidence (STRANGER, VOICE). The scene needs at least three dialogue lines.
+- People talk to each other about what is in front of them: the place, the weather, the food, the thing in their hands. Short, spoken, in subtext.
+- Words the person gave are "remembered"; all other dialogue is "imagined" and adds no new names, places, jobs, events, or relationships.
+- Never write a removed line. Use "parenthetical" only for a short delivery cue, otherwise null.
+- Never write labels or ids inside the text.`,
+  outputType: screenplaySceneOutputSchemaFor([]),
+} satisfies StructuredAgentDefinition<ReturnType<typeof screenplaySceneOutputSchemaFor>>;

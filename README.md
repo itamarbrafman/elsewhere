@@ -1,24 +1,19 @@
 # Elsewhere
 
-Elsewhere is a calm memory-to-screenplay tool. People collect memories inside albums, arrange them on a chronological timeline, and generate a screenplay directly from that order. It is not a journal and it is not a chatbot.
-
-Each album is a living chapter. Adding, editing, or reordering a memory creates a new timeline cut. The latest screenplay is marked stale until rebuilt from the current timeline, and earlier cuts stay available from the cut picker in the screenplay view.
+Elsewhere is a director for one memory at a time. You share a memory in a line or two, and the director draws it out with one careful question at a time, the way a theatre director uses sense memory with an actor. What comes back is a **memory notebook**: honest raw material you can see, play with and correct. The notebook is then told as a short second-person story ("You are standing by the door…"). A screenplay is one export among others. It is not a journal and it is not a chatbot.
 
 ## What is implemented
 
-- **Remembering session** (the default view): the director asks a few questions at a time, one shown at a time; answers can be dictated, skipped, or added to the timeline as their own memory. When a round runs out, the next one is requested automatically.
-- **Remembered vs imagined:** every screenplay line is labelled; a "remembered" label the model can't back with your words is downgraded in code. Click any line to keep it, rewrite it, or correct it with what really happened (corrections become source material).
-- **Easy input:** one-line memories, dictation (browser speech recognition; in Chrome audio goes to Google), quick capture that splits a long account into memories in your own words, and photos stored locally (models never see them).
-- Album library with a seeded cinematic demo album. Albums can be deleted from the sidebar (trash icon, with a confirm step); deleting is permanent.
-- Guided memory capture covering what happened, sensory details, emotions in the moment, an optional photo reference, and optional date/place/people.
-- Drag-and-drop chronological timeline plus accessible move-earlier/move-later controls.
-- Revisioned source state: additions, edits, director answers, and reordering all increment the album cut.
-- One ordered timeline as the only screenplay source of truth.
-- Evidence-grounded screenplay generation that uses the ordered memories without replacing supplied facts. Every scene must include spoken dialogue (at least three lines, enforced by the output schema); the person remembering speaks as `ME`, and people named in the memories can speak too.
-- Staleness rules that preserve previous screenplay cuts while making it clear when the underlying album has changed.
-- Provider-neutral structured AI: OpenAI, Ollama, LM Studio, or deterministic demo mode.
-- Zero-setup local JSON persistence with atomic writes and shared Zod validation.
-- Fastify API tests covering album creation, memory order, directing, director answers, and screenplay generation.
+- **Remember (the default view):** share one memory, answer a few short questions about the senses, the people and the edges of the frame, then see your notebook and hear your story. After five answers the director offers the notebook; you can keep going. Dictation works on every text box.
+- **Private subtext:** after each answer the director keeps a working guess at what the memory is really about. It steers the next question, the notebook's title and what it lingers on. It is stored on the server and never sent to the browser.
+- **The memory notebook:** a title, a strip of the people in it, and moments written like stage directions. Every line is `remembered`, `hazy` (you said you were unsure) or `imagined` (added to connect things). The labels are checked in code (`apps/api/src/services/provenance.ts`): an unbacked `remembered` becomes `imagined`, one backed only by a hedged sentence becomes `hazy`, quotes you didn't give are dropped, and details that came back only because the director asked are flagged.
+- **Corrections without forms:** tap a line for *Not quite* (one director question about that line; your answer replaces it and becomes source material) or *Remove* (the line dissolves, and nothing ever brings it back). Imagined lines also offer *That's true*. Tap a name to fix or remove it.
+- **The story:** about two minutes read aloud, built only from the notebook. Hazy stays hazy. Read-aloud uses an on-device voice only. A story is marked stale when its notebook changes.
+- **Screenplay export:** told from the notebooks in timeline order: a beat outline first, then dialogue per scene. A scene in which someone named on its memories never speaks is rejected and retried once. Lines are labelled remembered or imagined and can be kept, rewritten or corrected.
+- **Out of the way but still there:** albums (new memories go to a "Memories" album unless you pick one), the drag-and-drop timeline, album-wide director questions, quick capture that splits a long account into memories, local photos (never sent to a model), and album deletion.
+- **The hazy-memory feel:** warm paper by day and dusk at night, faint film grain, soft light leaks, text that fades in from a slight blur. Imagined lines are faint, italic and drift slightly; corrected lines sharpen. `prefers-reduced-motion` turns the motion off.
+- Revisions everywhere: every source change increments `album.revision` and every change sends `If-Match`. Notebooks have their own revision, and stories and screenplays record the revisions they were told from.
+- Provider-neutral structured AI: Ollama (default, `gemma4:12b`), LM Studio, OpenAI, or deterministic demo mode, which runs the whole flow with canned questions, notebook and story.
 
 ## Run locally
 
@@ -54,16 +49,18 @@ curl http://localhost:4000/v1/ai/status
 
 ## Known limits
 
-- Output quality depends heavily on the model. The default 12B local model follows the dialogue rule but writes thin dialogue, often only the narrator speaking to themself, and sometimes leaves out a person named on a memory. A larger model (for example `gemma4:26b` in `ollama/Modelfile`) or a hosted provider should do better.
+- Output quality depends heavily on the model. This phase perfects everything around the model; the default stays `gemma4:12b`. Each director question, notebook, story and screenplay scene is a separate local call, so the screenplay export in particular can take several minutes.
 - The app has no Anthropic/Claude provider. Supported providers are OpenAI, Ollama, LM Studio, and demo mode.
 - Dictation uses the browser's speech recognition. The web app's `Permissions-Policy` header in `apps/web/next.config.ts` must allow `microphone=(self)` or Chrome refuses the mic.
 - Deleting an album does not remove its uploaded photo files from disk.
+- Read-aloud only appears when the browser has an on-device voice.
 
 ## Main code surfaces
 
 ```text
 apps/web/src/
-  containers/narrative-studio/  Album, guided memory, timeline, screenplay UI
+  containers/remember-flow/     Share → questions → notebook → story (the default view)
+  containers/narrative-studio/  Albums, timeline, album-wide questions, screenplay
   hooks/                        React Query server-state workflows
   services/                     Validated HTTP boundary
 
@@ -71,7 +68,7 @@ apps/api/src/
   agents/                       Director schemas, prompts, structured runner
   repositories/                 File and in-memory album persistence
   routes/                       Album HTTP API
-  services/                     Album revision, direction, screenplay use cases
+  services/                     Album revisions, memory director, notebook, story, screenplay
 
 packages/contracts/             Shared Zod domain and seeded demo album
 ```

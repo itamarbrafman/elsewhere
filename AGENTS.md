@@ -10,10 +10,14 @@
 - Every user-visible async action needs a pending, empty, and error state.
 - Screenplays are revisioned artifacts and must never mutate source memories implicitly.
 - Every source change—including chronology and director answers—increments `album.revision`.
-- The remembering session (one director question at a time) is the main experience. It is not a free-form chat.
-- The product path: album → remembering session (memories + director questions) → ordered timeline → screenplay → line review.
-- The ordered memory timeline is the only screenplay source of truth. Supplied facts are binding evidence.
-- Every screenplay line is labelled `remembered` or `imagined`. Imagined material may never contradict the evidence, and a "remembered" label the model cannot back with the user's words is downgraded in code (`services/provenance.ts`).
-- A user's correction of a screenplay line is source material: it is stored as an answered `correction` note and bumps `album.revision`.
+- The remembering session (one director question at a time, about one memory) is the main experience. It is not a free-form chat.
+- The product path: one memory → remembering session → memory notebook → story. Albums, the timeline and the screenplay export sit behind the menu.
+- The director's private subtext (`album.directorPrivate`) steers questions, titles and endings but is never sent to the browser or stated in any user-visible text.
+- Notebook lines are `remembered`, `hazy` or `imagined`, and every model label is checked in code (`services/provenance.ts`). Removed lines (`notebook.removedLines`) must never come back in a notebook, story or screenplay.
+- Outputs (story, screenplay) record the notebook revision they were told from and show as stale when it changes.
+- The ordered memory timeline orders the screenplay. Supplied facts are binding evidence.
+- Every screenplay line is labelled `remembered` or `imagined`. Imagined material may never contradict the evidence.
+- A correction (Not quite, That's true, a fixed name, a corrected screenplay line) is source material: it is stored as an answered note and bumps `album.revision`.
+- Keep `demo` mode able to run the whole flow with no model: each service has a deterministic fallback.
 - Photos stay on the local machine and are never sent to a model.
 - Run `pnpm typecheck`, `pnpm test`, `pnpm lint`, and `pnpm build` before handing off changes.

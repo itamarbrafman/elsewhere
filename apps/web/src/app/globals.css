@@ -206,3 +206,375 @@ select:focus-visible {
     }
   }
 }
+
+/* The remembering flow: warm paper by day, dusk by night, with grain and light leaks at the edges. */
+.haze {
+  --haze-bg: #f4eee4;
+  --haze-ink: #2c2621;
+  --haze-soft: #6e645a;
+  --haze-accent: #a8693a;
+  --haze-line: rgba(44, 38, 33, 0.12);
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background: var(--haze-bg);
+  color: var(--haze-ink);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze {
+    --haze-bg: #1f1b22;
+    --haze-ink: #efe5d6;
+    --haze-soft: #b9ab9b;
+    --haze-accent: #e2a971;
+    --haze-line: rgba(239, 229, 214, 0.14);
+    color-scheme: dark;
+  }
+}
+
+.haze::before,
+.haze::after {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  content: "";
+}
+
+.haze::before {
+  background:
+    radial-gradient(ellipse 38rem 26rem at -6% -8%, rgba(255, 170, 92, 0.22), transparent 70%),
+    radial-gradient(ellipse 30rem 34rem at 108% 30%, rgba(255, 120, 96, 0.13), transparent 70%),
+    radial-gradient(ellipse 44rem 22rem at 50% 112%, rgba(255, 196, 130, 0.16), transparent 70%);
+}
+
+.haze::after {
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze::after {
+    opacity: 0.09;
+    mix-blend-mode: screen;
+  }
+}
+
+.haze > * {
+  position: relative;
+  z-index: 1;
+}
+
+.haze ::selection {
+  background: rgba(226, 169, 113, 0.3);
+  color: inherit;
+}
+
+.haze button:focus-visible,
+.haze textarea:focus-visible,
+.haze input:focus-visible {
+  outline-color: var(--haze-accent);
+}
+
+.haze-wordmark {
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 1.05rem;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: var(--haze-soft);
+}
+
+.haze-icon {
+  display: grid;
+  width: 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--haze-soft);
+  transition: color 600ms ease, background 600ms ease;
+}
+
+.haze-icon:hover {
+  background: var(--haze-line);
+  color: var(--haze-ink);
+}
+
+.haze-menu {
+  position: absolute;
+  top: 4.2rem;
+  right: 1.25rem;
+  display: flex;
+  min-width: 15rem;
+  flex-direction: column;
+  border: 1px solid var(--haze-line);
+  border-radius: 1rem;
+  background: var(--haze-bg);
+  padding: 0.5rem;
+  box-shadow: 0 24px 60px rgba(30, 20, 10, 0.14);
+}
+
+.haze-menu button {
+  border-radius: 0.7rem;
+  padding: 0.7rem 0.9rem;
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--haze-soft);
+  transition: background 500ms ease, color 500ms ease;
+}
+
+.haze-menu button:hover {
+  background: var(--haze-line);
+  color: var(--haze-ink);
+}
+
+.haze-button {
+  border: 1px solid var(--haze-ink);
+  border-radius: 999px;
+  padding: 0.85rem 1.8rem;
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 1.05rem;
+  color: var(--haze-ink);
+  transition: background 700ms ease, color 700ms ease, opacity 700ms ease;
+}
+
+.haze-button:hover:not(:disabled) {
+  background: var(--haze-ink);
+  color: var(--haze-bg);
+}
+
+.haze-button:disabled,
+.haze-chip:disabled,
+.haze-link:disabled {
+  opacity: 0.45;
+}
+
+.haze-link {
+  color: var(--haze-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--haze-line);
+  text-underline-offset: 0.3em;
+  transition: color 600ms ease, text-decoration-color 600ms ease;
+}
+
+.haze-link:hover:not(:disabled) {
+  color: var(--haze-ink);
+  text-decoration-color: currentColor;
+}
+
+.haze-chip {
+  border: 1px solid var(--haze-line);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.8rem;
+  color: var(--haze-ink);
+  transition: border-color 500ms ease, background 500ms ease;
+}
+
+.haze-chip:hover:not(:disabled) {
+  border-color: var(--haze-soft);
+}
+
+.haze-chip-quiet {
+  border-color: transparent;
+  font-size: 0.72rem;
+  color: var(--haze-soft);
+}
+
+.haze-name {
+  transition: color 600ms ease;
+}
+
+.haze-name:hover {
+  color: var(--haze-ink);
+}
+
+.haze-input {
+  width: 100%;
+  resize: vertical;
+  border: none;
+  border-bottom: 1px solid var(--haze-line);
+  background: transparent;
+  padding: 0.6rem 0.1rem;
+  color: var(--haze-ink);
+  outline: none;
+  transition: border-color 700ms ease;
+}
+
+.haze-input:focus {
+  border-color: var(--haze-accent);
+}
+
+.haze-input::placeholder {
+  color: var(--haze-soft);
+  opacity: 0.6;
+}
+
+.haze-dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--haze-line);
+  transition: background 900ms ease;
+}
+
+.haze-dot-filled {
+  background: var(--haze-accent);
+}
+
+.haze-alert {
+  position: relative;
+  z-index: 2;
+  margin: 0 auto;
+  display: flex;
+  max-width: 36rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 1px solid rgba(180, 80, 60, 0.3);
+  border-radius: 0.9rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.85rem;
+}
+
+/* Notebook lines. Certainty is shown as clarity, never as a badge; blur stays light enough to read. */
+.nb-line {
+  display: block;
+  width: 100%;
+  border-radius: 0.4rem;
+  padding: 0.1rem 0.3rem;
+  margin-left: -0.3rem;
+  text-align: left;
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 1.22rem;
+  line-height: 1.7;
+  color: var(--haze-ink);
+  transition: filter 1.4s ease, opacity 1.4s ease, background 600ms ease, transform 1.4s ease;
+}
+
+.nb-line:hover,
+.nb-selected {
+  background: var(--haze-line);
+}
+
+.nb-hazy {
+  filter: blur(0.6px);
+  opacity: 0.86;
+}
+
+.nb-imagined {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+.nb-reviewed {
+  filter: none;
+  opacity: 1;
+  font-style: normal;
+}
+
+.haze .studio-button {
+  border-color: var(--haze-line);
+  background: transparent;
+  color: var(--haze-soft);
+}
+
+.haze .studio-button:hover:not(:disabled) {
+  border-color: var(--haze-soft);
+  background: transparent;
+  color: var(--haze-ink);
+}
+
+.haze .haze-input:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .haze-in {
+    animation: haze-in 1.6s cubic-bezier(0.2, 0.6, 0.2, 1) both;
+  }
+
+  .haze-breathe {
+    animation: haze-breathe 3.6s ease-in-out infinite;
+  }
+
+  .nb-imagined:not(.nb-reviewed) {
+    animation: nb-drift 11s ease-in-out infinite alternate;
+  }
+
+  .nb-dissolving {
+    animation: nb-dissolve 900ms ease-in forwards;
+  }
+
+  .haze::after {
+    animation: haze-grain 1.2s steps(4) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .haze-in {
+    animation: haze-fade 400ms ease both;
+  }
+
+  .nb-dissolving {
+    animation: haze-fade 300ms ease reverse forwards;
+  }
+
+  .nb-line {
+    transition: opacity 300ms ease;
+  }
+}
+
+@keyframes haze-in {
+  from {
+    filter: blur(6px);
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes haze-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes haze-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes nb-drift {
+  from {
+    transform: translate(0, 0);
+  }
+
+  to {
+    transform: translate(1.5px, -1px);
+  }
+}
+
+@keyframes nb-dissolve {
+  to {
+    filter: blur(8px);
+    letter-spacing: 0.06em;
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes haze-grain {
+  25% {
+    background-position: -40px 20px;
+  }
+
+  50% {
+    background-position: 30px -50px;
+  }
+
+  75% {
+    background-position: -20px -30px;
+  }
+}

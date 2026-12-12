@@ -68,6 +68,7 @@ beforeEach(() => {
         seriesPromise: 'A test promise.',
         directorIntent: input.directorIntent,
         createdAt: new Date().toISOString(),
+        notebookRevisions: {},
         scenes: [...album.memories]
           .sort((left, right) => left.position - right.position)
           .map((memory, index) => ({
@@ -101,9 +102,13 @@ async function addMemoryThroughForm(user: ReturnType<typeof userEvent.setup>, ti
   await screen.findByRole('heading', { name: title });
 }
 
+async function openStudio(user: ReturnType<typeof userEvent.setup>, item: RegExp) {
+  await user.click(await screen.findByRole('button', { name: 'Open menu' }));
+  await user.click(screen.getByRole('button', { name: item }));
+}
+
 async function openTimeline(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByText('Start with one memory');
-  await user.click(screen.getByRole('tab', { name: /timeline/i }));
+  await openStudio(user, /albums and timeline/i);
   await screen.findByText('Add the first memory');
 }
 
@@ -129,6 +134,7 @@ function openNote(question: string, relatedMemoryIds: string[]) {
     status: 'open' as const,
     response: null,
     becameMemoryId: null,
+    memoryId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -182,6 +188,7 @@ describe('narrative studio', () => {
       </AppProviders>,
     );
 
+    await openStudio(user, /albums and timeline/i);
     await user.click(await screen.findByRole('button', { name: 'Delete Test album' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(service.deleteAlbum).not.toHaveBeenCalled();
@@ -248,6 +255,7 @@ describe('narrative studio', () => {
     });
     const user = userEvent.setup();
     renderStudio();
+    await openStudio(user, /questions across an album/i);
 
     expect(await screen.findByText('What happened on the way home?')).toBeTruthy();
     await user.type(screen.getByLabelText('Your answer'), 'We walked along the river without talking.');
@@ -279,6 +287,7 @@ describe('narrative studio', () => {
     vi.mocked(service.directAlbum).mockImplementation(async () => snapshot());
     const user = userEvent.setup();
     renderStudio();
+    await openStudio(user, /questions across an album/i);
 
     await user.click(await screen.findByRole('button', { name: /tell a memory/i }));
     await user.type(screen.getByLabelText('Everything you remember'), 'We drove to the coast.\n\nThe power went out.');
@@ -313,7 +322,7 @@ describe('narrative studio', () => {
     const user = userEvent.setup();
     renderStudio();
 
-    await user.click(await screen.findByRole('tab', { name: /screenplay/i }));
+    await openStudio(user, /^screenplay$/i);
     expect(await screen.findByText(/1 remembered/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /^Imagined line/ }));
     await user.click(screen.getByRole('button', { name: /not what happened/i }));

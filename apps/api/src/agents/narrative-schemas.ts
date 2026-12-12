@@ -62,29 +62,6 @@ export const directorOutputSchema = z.object({
   ).min(1).max(3),
 });
 
-export const albumScreenplayOutputSchema = z.object({
-  title: z.string(),
-  episodeTitle: z.string(),
-  logline: z.string(),
-  seriesPromise: z.string(),
-  scenes: z.array(
-    z.object({
-      title: z.string(),
-      slugline: z.string(),
-      sourceMemoryIds: z.array(z.string()),
-      emotionalTurn: z.string(),
-      visualMotif: z.string(),
-      groundedDetails: z.array(z.string()).min(1).max(10),
-      illustrationPrompt: z.string(),
-      lines: z
-        .array(generatedLineSchema)
-        .min(6)
-        .max(40)
-        .refine((lines) => lines.filter((line) => line.type === 'dialogue').length >= 3, 'Every scene needs at least three dialogue lines.'),
-    }),
-  ).min(2).max(6),
-});
-
 export const memorySplitOutputSchema = z.object({
   memories: z.array(
     z.object({
@@ -98,3 +75,95 @@ export const memorySplitOutputSchema = z.object({
     }),
   ).min(1).max(30),
 });
+
+export const sessionApproachSchema = z.enum([
+  'smell',
+  'light',
+  'temperature',
+  'sound',
+  'hands',
+  'who',
+  'wearing',
+  'said',
+  'before',
+  'after',
+  'outside_frame',
+]);
+
+export const memoryDirectorOutputSchema = z.object({
+  subtext: z.string().min(3).max(300),
+  lingerOn: z.string().max(200).nullable(),
+  approach: sessionApproachSchema,
+  question: z.string().min(5).max(200),
+});
+
+const generatedCertaintySchema = z.enum(['remembered', 'hazy', 'imagined']);
+
+export const notebookOutputSchema = z.object({
+  title: z.string().min(2).max(80),
+  people: z.array(z.string()).max(20),
+  moments: z
+    .array(
+      z.object({
+        lines: z
+          .array(
+            z.object({
+              text: z.string().min(1),
+              certainty: generatedCertaintySchema,
+              spoken: z.object({ speaker: z.string(), words: z.string() }).nullable(),
+            }),
+          )
+          .min(1)
+          .max(8),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+
+export const storyOutputSchema = z.object({
+  title: z.string().min(2).max(80),
+  paragraphs: z.array(z.string().min(1)).min(2).max(8),
+});
+
+export const screenplayOutlineOutputSchema = z.object({
+  title: z.string(),
+  episodeTitle: z.string(),
+  logline: z.string(),
+  seriesPromise: z.string(),
+  scenes: z
+    .array(
+      z.object({
+        title: z.string(),
+        slugline: z.string(),
+        sourceMemoryIds: z.array(z.string()).min(1),
+        beats: z.array(z.object({ moment: z.string(), people: z.array(z.string()) })).min(1).max(8),
+      }),
+    )
+    .min(2)
+    .max(6),
+});
+
+const speaks = (lines: Array<{ type: string; character?: string }>, person: string) => {
+  const first = person.trim().split(/\s+/)[0]!.toUpperCase();
+  return lines.some((line) => line.type === 'dialogue' && (line.character ?? '').toUpperCase().split(/\s+/).includes(first));
+};
+
+/** Built per scene so the schema can reject a scene in which someone named on its memories never speaks. */
+export function screenplaySceneOutputSchemaFor(requiredSpeakers: string[]) {
+  return z.object({
+    emotionalTurn: z.string(),
+    visualMotif: z.string(),
+    illustrationPrompt: z.string(),
+    lines: z
+      .array(generatedLineSchema)
+      .min(4)
+      .max(40)
+      .refine((lines) => lines.filter((line) => line.type === 'dialogue').length >= 3, 'Every scene needs at least three dialogue lines.')
+      .superRefine((lines, context) => {
+        for (const person of requiredSpeakers) {
+          if (!speaks(lines, person)) context.addIssue({ code: 'custom', message: `${person} is named in this memory and needs at least one dialogue line.` });
+        }
+      }),
+  });
+}

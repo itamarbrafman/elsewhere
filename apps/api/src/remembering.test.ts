@@ -86,7 +86,8 @@ describe('remembered and imagined lines', () => {
     expect(album.screenplay!.scenes[1]!.groundedDetails.join(' ')).toContain('I took the job in Lisbon.');
 
     const rebuilt = await testApp.inject({ method: 'POST', url: `/v1/albums/${demoAlbum.id}/screenplay`, payload: {} });
-    expect(sceneLines(rebuilt.json()).map((line) => line.text)).toContain('I took the job in Lisbon.');
+    // The rebuilt cut is told from the memory's notebook, which now holds the correction in second person.
+    expect(sceneLines(rebuilt.json()).map((line) => line.text)).toContain('You took the job in Lisbon.');
   });
 
   it('refuses to review a transition line', async () => {

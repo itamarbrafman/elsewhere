@@ -55,6 +55,19 @@ export const directorApproachSchema = z.enum([
   'expand',
   'photo',
   'correction',
+  'smell',
+  'light',
+  'temperature',
+  'sound',
+  'hands',
+  'who',
+  'wearing',
+  'said',
+  'before',
+  'after',
+  'outside_frame',
+  'not_quite',
+  'confirmation',
 ]);
 
 export const directorNoteSchema = z.object({
@@ -70,6 +83,8 @@ export const directorNoteSchema = z.object({
   response: z.string().nullable(),
   /** Set when the answer was added to the timeline as its own memory instead of as a clarification. */
   becameMemoryId: z.string().nullable().default(null),
+  /** The memory whose remembering session asked this question. Album-level questions leave it null. */
+  memoryId: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -153,7 +168,61 @@ export const albumScreenplaySchema = z.object({
       lines: z.array(screenplayLineSchema).min(1).max(40),
     }),
   ).min(2).max(8),
+  /** Revision of each memory's notebook the screenplay was told from; the cut is stale when any of them moves on. */
+  notebookRevisions: z.record(z.string(), z.number().int().positive()).default({}),
 });
+
+export const notebookCertaintySchema = z.enum(['remembered', 'hazy', 'imagined']);
+
+export const notebookLineSchema = z.object({
+  id: z.string(),
+  text: z.string().min(1),
+  certainty: notebookCertaintySchema,
+  /** The detail came back only because the director asked for it. */
+  elicited: z.boolean().default(false),
+  review: z.enum(['confirmed', 'corrected']).nullable().default(null),
+  /** Words someone actually said, only when the user gave them. */
+  spoken: z.object({ speaker: z.string().min(1), words: z.string().min(1) }).nullable().default(null),
+});
+
+export const notebookMomentSchema = z.object({
+  id: z.string(),
+  lines: z.array(notebookLineSchema).max(12),
+});
+
+export const notebookStorySchema = z.object({
+  notebookRevision: z.number().int().positive(),
+  title: z.string().min(1),
+  paragraphs: z.array(z.string().min(1)).min(1).max(12),
+  createdAt: z.string(),
+});
+
+export const memoryNotebookSchema = z.object({
+  memoryId: z.string(),
+  revision: z.number().int().positive(),
+  title: z.string().min(1),
+  people: z.array(z.string().min(1)).max(20),
+  moments: z.array(notebookMomentSchema).max(12),
+  /** Dissolved lines are kept only so no rebuild, story or screenplay brings them back. */
+  removedLines: z.array(z.object({ text: z.string(), removedAt: z.string() })).default([]),
+  removedPeople: z.array(z.string()).default([]),
+  /** The single director question opened by "Not quite", waiting for an answer. */
+  openQuestion: z.object({ lineId: z.string(), question: z.string() }).nullable().default(null),
+  story: notebookStorySchema.nullable().default(null),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+/** The director's private working guess at what a memory is about. Stored on the server and never sent to the browser. */
+export const directorSubtextSchema = z.object({
+  memoryId: z.string(),
+  subtext: z.string(),
+  lingerOn: z.string().nullable().default(null),
+  updatedAt: z.string(),
+});
+
+export const NOTEBOOK_OFFER_AFTER = 5;
+export const MAX_SESSION_QUESTIONS = 8;
 
 export const memoryAlbumSchema = z.object({
   id: z.string(),
@@ -171,6 +240,8 @@ export const memoryAlbumSchema = z.object({
   analysis: narrativeAnalysisSchema.nullable(),
   screenplay: albumScreenplaySchema.nullable(),
   previousScreenplays: z.array(albumScreenplaySchema).default([]),
+  notebooks: z.array(memoryNotebookSchema).default([]),
+  directorPrivate: z.array(directorSubtextSchema).default([]),
 });
 
 export const MAX_PREVIOUS_SCREENPLAYS = 20;
@@ -251,6 +322,15 @@ export const reviewScreenplayLineInputSchema = z.discriminatedUnion('action', [
   }),
 ]);
 
+export const answerNotQuiteInputSchema = z.object({
+  response: z.string().trim().min(2).max(2_000),
+});
+
+export const updateNotebookPersonInputSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('rename'), name: z.string().trim().min(1).max(100), to: z.string().trim().min(1).max(100) }),
+  z.object({ action: z.literal('remove'), name: z.string().trim().min(1).max(100) }),
+]);
+
 export const generateScreenplayInputSchema = z.object({
   directorIntent: z.string().trim().min(2).max(1_000).default('Find the pilot episode hiding inside this chronology.'),
 });
@@ -276,6 +356,31 @@ export type AddMemoriesInput = z.infer<typeof addMemoriesInputSchema>;
 export type DraftMemoriesInput = z.infer<typeof draftMemoriesInputSchema>;
 export type MemoryDrafts = z.infer<typeof memoryDraftsSchema>;
 export type ReviewScreenplayLineInput = z.infer<typeof reviewScreenplayLineInputSchema>;
+export type NotebookCertainty = z.infer<typeof notebookCertaintySchema>;
+export type NotebookLine = z.infer<typeof notebookLineSchema>;
+export type NotebookMoment = z.infer<typeof notebookMomentSchema>;
+export type NotebookStory = z.infer<typeof notebookStorySchema>;
+export type MemoryNotebook = z.infer<typeof memoryNotebookSchema>;
+export type DirectorSubtext = z.infer<typeof directorSubtextSchema>;
+export type AnswerNotQuiteInput = z.infer<typeof answerNotQuiteInputSchema>;
+export type UpdateNotebookPersonInput = z.infer<typeof updateNotebookPersonInputSchema>;
+
+/** A notebook is behind once its memory was edited or answered after the notebook was last written. */
+export function isNotebookBehind(album: MemoryAlbum, notebook: MemoryNotebook): boolean {
+  const memory = album.memories.find((item) => item.id === notebook.memoryId);
+  if (!memory) return false;
+  return (
+    memory.updatedAt > notebook.updatedAt ||
+    album.directorNotes.some(
+      (note) => note.status === 'answered' && note.becameMemoryId === null && note.relatedMemoryIds.includes(memory.id) && note.updatedAt > notebook.updatedAt,
+    )
+  );
+}
+
+/** A notebook output is stale once the notebook has moved past the revision it was told from. */
+export function isStoryStale(notebook: MemoryNotebook): boolean {
+  return Boolean(notebook.story && notebook.story.notebookRevision < notebook.revision);
+}
 
 const createdAt = '2026-07-14T00:00:00.000Z';
 
@@ -478,4 +583,45 @@ export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
       },
     ],
   },
+  notebooks: [
+    {
+      memoryId: 'memory-rooftop',
+      revision: 1,
+      title: 'The Photograph Instead of Her Face',
+      people: ['Maya', 'Jonah'],
+      moments: [
+        {
+          id: 'moment-climb',
+          lines: [
+            { id: 'line-climb', text: 'Two in the morning. You climb the hotel fire escape, the concrete still wet.', certainty: 'remembered' },
+            { id: 'line-lights', text: 'Red aircraft lights blink somewhere above the roof.', certainty: 'remembered' },
+            { id: 'line-breath', text: 'Everyone is a little out of breath, nobody says so.', certainty: 'imagined' },
+          ],
+        },
+        {
+          id: 'moment-news',
+          lines: [
+            { id: 'line-news', text: 'Maya says she has accepted a job overseas.', certainty: 'remembered' },
+            { id: 'line-shutter', text: 'Jonah keeps photographing the empty street instead of looking at her. A shutter between sentences.', certainty: 'remembered' },
+            { id: 'line-wanted', text: 'You want her to be excited. The future feels suddenly close.', certainty: 'remembered' },
+          ],
+        },
+      ],
+      story: {
+        notebookRevision: 1,
+        title: 'The Photograph Instead of Her Face',
+        paragraphs: [
+          'It is two in the morning and you are climbing a hotel fire escape. The concrete is wet under your hands. Somewhere above the roof, red aircraft lights blink on and off, patient as a pulse.',
+          'Maya says it plainly: she has accepted a job overseas. Beside her, Jonah lifts his camera toward the empty street. Click. Then a sentence. Then click again.',
+          'You want her to be excited. You want to be excited for her. But the future has stepped onto the roof with you, close enough to touch, and nobody is looking at it except the camera.',
+        ],
+        createdAt,
+      },
+      createdAt,
+      updatedAt: createdAt,
+    },
+  ],
+  directorPrivate: [
+    { memoryId: 'memory-rooftop', subtext: 'Being left, and choosing not to watch it happen.', lingerOn: 'the camera shutter', updatedAt: createdAt },
+  ],
 });

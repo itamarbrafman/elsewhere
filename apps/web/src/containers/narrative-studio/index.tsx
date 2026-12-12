@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import {
   CalendarDays,
   Clapperboard,
+  Feather,
   Layers3,
   LoaderCircle,
   Menu,
@@ -20,6 +21,7 @@ import {
   type MemoryAlbum,
 } from '@elsewhere/contracts';
 import { BrandMark } from '@/components/common/brand-mark';
+import { DEFAULT_ALBUM, RememberFlow, type StudioView } from '@/containers/remember-flow';
 import { SessionView, type SessionAnswer } from './components/session-view';
 import { TimelineView } from './components/timeline-view';
 import { ScreenplayView, type LineReview } from './components/screenplay-view';
@@ -46,15 +48,18 @@ import {
   useUploadPhoto,
 } from '@/hooks/use-narrative-studio';
 
-type StudioMode = 'session' | 'timeline' | 'screenplay';
+type StudioMode = StudioView;
 
-const MODE_LABELS: Record<StudioMode, string> = { session: 'Remember', timeline: 'Memory timeline', screenplay: 'Screenplay' };
+const MODE_LABELS: Record<StudioMode, string> = { session: 'Album questions', timeline: 'Memory timeline', screenplay: 'Screenplay' };
 const DEFAULT_DIRECTOR_INTENT = 'Build the screenplay directly from this ordered memory timeline.';
 
 export function NarrativeStudio() {
   const [selectedAlbumId, setAlbumId] = useState(demoAlbum.id);
+  const [remembering, setRemembering] = useState(true);
+  // The album the user picked from the menu; otherwise new memories go to the default "Memories" album.
+  const [pickedAlbumId, setPickedAlbumId] = useState<string | null>(null);
   const [albumToDelete, setAlbumToDelete] = useState<AlbumSummary | null>(null);
-  const [mode, setMode] = useState<StudioMode>('session');
+  const [mode, setMode] = useState<StudioMode>('timeline');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [albumComposerOpen, setAlbumComposerOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
@@ -70,6 +75,10 @@ export function NarrativeStudio() {
       ? selectedAlbumId
       : (albumsQuery.data[0]?.id ?? '');
   const noAlbums = albumsQuery.data?.length === 0;
+  const flowAlbumId =
+    (pickedAlbumId && albumsQuery.data?.some((summary) => summary.id === pickedAlbumId) ? pickedAlbumId : null) ??
+    albumsQuery.data?.find((summary) => summary.title === DEFAULT_ALBUM.title)?.id ??
+    null;
   const albumQuery = useAlbum(albumId);
   const createAlbum = useCreateAlbum();
   const deleteAlbum = useDeleteAlbum();
@@ -89,7 +98,13 @@ export function NarrativeStudio() {
     () => [...(album?.memories ?? [])].sort((left, right) => left.position - right.position),
     [album?.memories],
   );
-  const screenplayStale = Boolean(album?.screenplay && album.screenplay.albumRevision !== album.revision);
+  const screenplayStale = Boolean(
+    album?.screenplay &&
+      (album.screenplay.albumRevision !== album.revision ||
+        Object.entries(album.screenplay.notebookRevisions).some(
+          ([memoryId, revision]) => (album.notebooks.find((notebook) => notebook.memoryId === memoryId)?.revision ?? revision) !== revision,
+        )),
+  );
   const mutations = [
     createAlbum,
     deleteAlbum,
@@ -114,8 +129,9 @@ export function NarrativeStudio() {
   function selectAlbum(id: string) {
     clearErrors();
     setAlbumId(id);
+    setPickedAlbumId(id);
     setDirectorIntent('');
-    setMode('session');
+    setMode('timeline');
   }
 
   async function askDirector(target: MemoryAlbum) {
@@ -141,7 +157,7 @@ export function NarrativeStudio() {
     clearErrors();
     await deleteAlbum.mutateAsync(target.id);
     setAlbumToDelete(null);
-    if (target.id === albumId) setMode('session');
+    if (target.id === albumId) setMode('timeline');
   }
 
   async function handleMemorySave(input: AddMemoryInput) {
@@ -247,6 +263,23 @@ export function NarrativeStudio() {
 
   const ignore = () => undefined;
 
+  if (remembering) {
+    return albumsQuery.isPending ? (
+      <main className="haze grid min-h-screen place-items-center"><LoaderCircle className="animate-spin text-[var(--haze-soft)]" aria-label="Loading" /></main>
+    ) : (
+      <RememberFlow
+        albumId={flowAlbumId}
+        onAlbumCreated={setPickedAlbumId}
+        onOpenStudio={(view) => {
+          clearErrors();
+          if (flowAlbumId) setAlbumId(flowAlbumId);
+          setMode(view);
+          setRemembering(false);
+        }}
+      />
+    );
+  }
+
   return (
     <main className="min-h-screen bg-[#0b0d12] text-[#f5f1e8]">
       <div className="studio-shell mx-auto min-h-screen max-w-[1800px] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
@@ -302,7 +335,8 @@ export function NarrativeStudio() {
             </div>
 
             <div className="rounded-full border border-white/10 bg-black/20 p-1 sm:flex" role="tablist" aria-label="Album view">
-              <ModeButton active={mode === 'session'} onClick={() => setMode('session')} icon={<Sparkles size={14} />} label="Remember" />
+              <ModeButton active={false} onClick={() => setRemembering(true)} icon={<Feather size={14} />} label="Remember one" />
+              <ModeButton active={mode === 'session'} onClick={() => setMode('session')} icon={<Sparkles size={14} />} label="Questions" />
               <ModeButton active={mode === 'timeline'} onClick={() => setMode('timeline')} icon={<CalendarDays size={14} />} label="Timeline" />
               <ModeButton active={mode === 'screenplay'} onClick={() => setMode('screenplay')} icon={<Clapperboard size={14} />} label="Screenplay" />
             </div>

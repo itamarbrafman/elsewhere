@@ -7,7 +7,7 @@ import type { AlbumRepository } from '../repositories/album-repository.js';
 import { AlbumService, NarrativeStudioError } from './album-service.js';
 import { cleanModelText } from './provenance.js';
 
-type DirectorQuestionDraft = Omit<DirectorNote, 'id' | 'status' | 'response' | 'becameMemoryId' | 'createdAt' | 'updatedAt'>;
+type DirectorQuestionDraft = Omit<DirectorNote, 'id' | 'status' | 'response' | 'becameMemoryId' | 'memoryId' | 'createdAt' | 'updatedAt'>;
 
 /** Memories shorter than this get an "expand" question so a one-line memory can grow. */
 export const SHORT_MEMORY_LENGTH = 60;
@@ -103,6 +103,7 @@ export class NarrativeDirectorService {
           status: 'open' as const,
           response: null,
           becameMemoryId: null,
+          memoryId: null,
           createdAt: now,
           updatedAt: now,
         })),

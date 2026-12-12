@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoAlbum, type MemoryAlbum } from '@elsewhere/contracts';
+
+const { runStructuredAgent } = vi.hoisted(() => ({ runStructuredAgent: vi.fn() }));
+
+vi.mock('../config/env.js', () => ({ isAiEnabled: true }));
+vi.mock('../agents/run-structured-agent.js', () => ({ runStructuredAgent }));
+
+const { NotebookService } = await import('./notebook-service.js');
+const { MemoryDirectorService } = await import('./memory-director-service.js');
+const { StoryService } = await import('./story-service.js');
+const { InMemoryAlbumRepository } = await import('../repositories/album-repository.js');
+
+const memoryId = 'memory-rooftop';
+const line = (text: string, certainty: 'remembered' | 'hazy' | 'imagined', spoken: { speaker: string; words: string } | null = null) => ({
+  text,
+  certainty,
+  spoken,
+});
+
+function albumWithHedge(): MemoryAlbum {
+  const album = structuredClone(demoAlbum);
+  album.memories[1]!.sourceText += ' I think it was nearly three by then.';
+  album.notebooks[0]!.removedLines = [{ text: 'Red aircraft lights blink somewhere above the roof.', removedAt: demoAlbum.createdAt }];
+  return album;
+}
+
+beforeEach(() => {
+  runStructuredAgent.mockReset();
+});
+
+describe('NotebookService with a model', () => {
+  it('downgrades labels the person’s words cannot back, drops invented quotes, and never brings back a removed line', async () => {
+    const albums = new InMemoryAlbumRepository([albumWithHedge()]);
+    runStructuredAgent.mockResolvedValueOnce({
+      title: 'The Photograph Instead of Her Face',
+      people: ['Maya', 'Jonah', 'Daniel'],
+      moments: [
+        {
+          lines: [
+            line('Two in the morning, you climb the hotel fire escape.', 'remembered'),
+            line('Above the roof, red aircraft lights blink.', 'imagined'),
+            line('It was nearly three by then.', 'remembered'),
+            line('A taxi driver named Daniel waits in the street below.', 'remembered'),
+          ],
+        },
+        {
+          lines: [
+            line('Maya says she has accepted a job overseas.', 'remembered', { speaker: 'Maya', words: 'I said yes to London.' }),
+            line('This memory is about being left behind.', 'imagined'),
+          ],
+        },
+      ],
+    });
+
+    const album = await new NotebookService(albums).build(demoAlbum.id, memoryId);
+    const notebook = album.notebooks.find((item) => item.memoryId === memoryId)!;
+    const lines = notebook.moments.flatMap((moment) => moment.lines);
+    const byText = (fragment: string) => lines.find((item) => item.text.includes(fragment));
+
+    expect(byText('fire escape')?.certainty).toBe('remembered');
+    expect(byText('nearly three')?.certainty).toBe('hazy');
+    expect(byText('Daniel')?.certainty).toBe('imagined');
+    expect(byText('overseas')?.spoken).toBeNull();
+    expect(byText('aircraft')).toBeUndefined();
+    expect(byText('is about')).toBeUndefined();
+    expect(notebook.people).toEqual(['Maya', 'Jonah']);
+    expect(notebook.revision).toBe(2);
+    expect(notebook.story?.notebookRevision).toBe(1);
+  });
+});
+
+describe('MemoryDirectorService with a model', () => {
+  it('stores the private subtext and rejects questions that assume details the person never gave', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    runStructuredAgent.mockResolvedValueOnce({ subtext: 'Choosing not to watch.', lingerOn: 'a camera shutter', approach: 'sound', question: 'What could you hear on the roof?' });
+
+    const album = await new MemoryDirectorService(albums).next(demoAlbum.id, memoryId);
+    expect(album.directorNotes.at(-1)).toMatchObject({ question: 'What could you hear on the roof?', approach: 'sound', memoryId, status: 'open' });
+    expect(album.directorPrivate.find((entry) => entry.memoryId === memoryId)?.subtext).toBe('Choosing not to watch.');
+
+    const schema = runStructuredAgent.mock.calls[0]![0].outputType;
+    const turn = { subtext: 'Being left.', lingerOn: null, approach: 'light' };
+    expect(schema.safeParse({ ...turn, question: 'Was the light over London orange?' }).success).toBe(false);
+    expect(schema.safeParse({ ...turn, question: 'What was this memory really about?' }).success).toBe(false);
+    expect(schema.safeParse({ ...turn, question: 'Tell me about the light.' }).success).toBe(false);
+    expect(schema.safeParse({ ...turn, question: 'What was the light like on Maya?' }).success).toBe(true);
+  });
+});
+
+describe('StoryService with a model', () => {
+  it('drops sentences that bring back removed lines or names the notebook never had', async () => {
+    const albums = new InMemoryAlbumRepository([albumWithHedge()]);
+    runStructuredAgent.mockResolvedValue({
+      title: 'The Photograph Instead of Her Face',
+      paragraphs: [
+        'You climb the fire escape. Red aircraft lights blink somewhere above the roof.',
+        'Maya tells you about the job overseas. She is flying to London on Friday. You climb the fire escape.',
+      ],
+    });
+
+    const album = await new StoryService(albums).tell(demoAlbum.id, memoryId);
+    const story = album.notebooks.find((item) => item.memoryId === memoryId)!.story!;
+    expect(story.paragraphs).toEqual(['You climb the fire escape.', 'Maya tells you about the job overseas.']);
+    expect(story.notebookRevision).toBe(1);
+  });
+});
+
+describe('StoryService length', () => {
+  it('asks once more for a short draft and keeps the longer telling', async () => {
+    const albums = new InMemoryAlbumRepository([albumWithHedge()]);
+    const long = [
+      'It is two in the morning and you climb the hotel fire escape, the wet concrete cold under your palms, one rung and then another.',
+      'Above the roof the red aircraft lights blink on and off, patient, as if they have all night and you do not.',
+      'Maya stands near the edge and says she has accepted a job overseas, and the words seem to hang in the air between you for a long time.',
+      'Jonah lifts his camera toward the empty street below and keeps taking pictures, the shutter falling between her sentences like a small door.',
+    ];
+    runStructuredAgent.mockResolvedValueOnce({ title: 'T', paragraphs: ['You climb the fire escape.', 'Maya tells you.'] }).mockResolvedValueOnce({ title: 'T', paragraphs: long });
+
+    const album = await new StoryService(albums).tell(demoAlbum.id, memoryId);
+    expect(runStructuredAgent).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(runStructuredAgent.mock.calls[1]![1]).previousDraft).toEqual(['You climb the fire escape.', 'Maya tells you.']);
+    expect(album.notebooks.find((item) => item.memoryId === memoryId)!.story!.paragraphs.join(' ').split(' ').length).toBeGreaterThan(50);
+  });
+});
+
+describe('MemoryDirectorService approaches', () => {
+  it('rejects an approach already used while unused ones remain', async () => {
+    const album = structuredClone(demoAlbum);
+    const now = demoAlbum.createdAt;
+    album.directorNotes.push({ id: 'n1', type: 'context', approach: 'light', question: 'What was the light like?', whyItMatters: '', observation: '', relatedMemoryIds: [memoryId], memoryId, priority: 1, status: 'answered', response: 'Red.', becameMemoryId: null, createdAt: now, updatedAt: now });
+    runStructuredAgent.mockResolvedValueOnce({ subtext: 'Being left.', lingerOn: null, approach: 'sound', question: 'What could you hear?' });
+    await new MemoryDirectorService(new InMemoryAlbumRepository([album])).next(album.id, memoryId);
+
+    const schema = runStructuredAgent.mock.calls[0]![0].outputType;
+    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'light', question: 'What was the light like on the roof?' }).success).toBe(false);
+    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'smell', question: 'Was there a smell on the roof?' }).success).toBe(true);
+  });
+});
+
