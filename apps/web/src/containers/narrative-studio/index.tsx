@@ -269,7 +269,7 @@ export function NarrativeStudio() {
     ) : (
       <RememberFlow
         albumId={flowAlbumId}
-        onAlbumCreated={setPickedAlbumId}
+        onAlbumChosen={setPickedAlbumId}
         onOpenStudio={(view) => {
           clearErrors();
           if (flowAlbumId) setAlbumId(flowAlbumId);

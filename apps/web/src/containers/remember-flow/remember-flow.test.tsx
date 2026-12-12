@@ -103,9 +103,15 @@ function renderFlow() {
   );
 }
 
-async function shareAndAnswer(user: ReturnType<typeof userEvent.setup>, answers: number) {
+async function share(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('Share one memory.'), 'Grandma gave me her coat on the bakery steps.');
   await user.click(screen.getByRole('button', { name: 'Begin' }));
+  expect(await screen.findByRole('heading', { name: 'Where should this memory live?' })).toBeTruthy();
+}
+
+async function shareAndAnswer(user: ReturnType<typeof userEvent.setup>, answers: number) {
+  await share(user);
+  await user.click(screen.getByRole('button', { name: 'Keep it with my scattered memories' }));
   for (let index = 1; index <= answers; index += 1) {
     await user.type(await screen.findByLabelText(`Question ${index}?`), `Answer ${index}`);
     await user.click(screen.getByRole('button', { name: 'Answer' }));
@@ -127,6 +133,44 @@ describe('the remembering flow', () => {
     expect(await screen.findByLabelText('Question 2?')).toBeTruthy();
     expect(service.answerDirectorNote).toHaveBeenCalledWith('album-memories', 'note-1', { response: 'Answer 1', asMemory: null }, 2);
     expect(screen.queryByRole('button', { name: 'See your notebook' })).toBeNull();
+  });
+
+  it('asks where the memory belongs and can put it in an existing album', async () => {
+    const midburn = { ...snapshot(), id: 'album-midburn', title: 'midburn 2026', revision: 11, memoryCount: 3 };
+    vi.mocked(service.listAlbums).mockImplementation(async () => [{ ...snapshot(), memoryCount: 0 }, midburn]);
+    vi.mocked(service.addMemory).mockImplementation(async (_albumId, input: AddMemoryInput) => {
+      album = { ...album, id: 'album-midburn', title: 'midburn 2026', revision: 12, memories: [{ id: 'memory-1', albumId: 'album-midburn', ...input, position: 0, createdAt: now(), updatedAt: now() }] };
+      return snapshot();
+    });
+    const user = userEvent.setup();
+    renderFlow();
+    await share(user);
+
+    expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'midburn 2026' }));
+    await waitFor(() => expect(service.addMemory).toHaveBeenCalledWith('album-midburn', expect.objectContaining({ sourceText: 'Grandma gave me her coat on the bakery steps.' }), 11));
+    expect(service.createAlbum).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText('Question 1?')).toBeTruthy();
+  });
+
+  it('can start a new album for the memory, and going back keeps what was written', async () => {
+    vi.mocked(service.createAlbum).mockImplementation(async (input) => {
+      album = { ...album, id: 'album-new', title: input.title, revision: 1 };
+      return snapshot();
+    });
+    const user = userEvent.setup();
+    renderFlow();
+    await share(user);
+
+    await user.click(screen.getByRole('button', { name: 'Back to the memory' }));
+    expect((await screen.findByLabelText('Share one memory.') as HTMLTextAreaElement).value).toBe('Grandma gave me her coat on the bakery steps.');
+    await user.click(screen.getByRole('button', { name: 'Begin' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Start a new album' }));
+    await user.type(screen.getByLabelText('New album name'), 'Grandma');
+    await user.click(screen.getByRole('button', { name: 'Create and continue' }));
+    await waitFor(() => expect(service.createAlbum).toHaveBeenCalledWith(expect.objectContaining({ title: 'Grandma', theme: 'Grandma' })));
+    expect(service.addMemory).toHaveBeenCalledWith('album-new', expect.anything(), 1);
   });
 
   it('creates the Memories album when there is none yet', async () => {

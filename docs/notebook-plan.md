@@ -89,5 +89,5 @@ Old albums parse unchanged: every new field has a default.
 1. **Subtext never leaves the server.** I'd strip it from API responses rather than only hiding it in the UI.
 2. ***Not quite* question:** a short template chosen by line type ("What was it really like?", "What did it smell like, really?"), so it's instant. The alternative is a model call, which on the local 12B model means a wait of tens of seconds per tap.
 3. **Read-aloud:** browser `speechSynthesis` with local voices preferred. Chrome's non-local voices send the text to Google, the same issue as dictation.
-4. **Default album:** a new memory goes into an automatic "Memories" album unless the user picks one from the menu.
+4. **Default album:** a new memory goes into an automatic "Memories" album unless the user picks one from the menu. *Changed 2026-12-12:* after Begin, the person is asked whether the memory goes to their scattered memories (the "Memories" album), an existing album, or a new one they name.
 5. **Uncommitted work:** the album-deletion and dictation changes from `feat/delete-album` (45 changed files) are uncommitted and came along onto `feat/memory-notebook`. Do you want them committed on `feat/delete-album` first, so this branch only holds the new work?

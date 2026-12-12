@@ -13,6 +13,7 @@ import {
 import {
   useAddMemory,
   useAlbum,
+  useAlbums,
   useAnswerDirectorNote,
   useAnswerNotQuite,
   useAskNextQuestion,
@@ -23,6 +24,7 @@ import {
   useTellStory,
   useUpdateNotebookPerson,
 } from '@/hooks/use-narrative-studio';
+import { AlbumChoice, type AlbumChoiceValue } from './components/album-choice';
 import { NotebookPage } from './components/notebook-page';
 import { QuestionStep } from './components/question-step';
 import { ShareStep } from './components/share-step';
@@ -48,19 +50,23 @@ function titleFrom(text: string) {
 
 export function RememberFlow({
   albumId,
-  onAlbumCreated,
+  onAlbumChosen,
   onOpenStudio,
 }: {
   albumId: string | null;
-  onAlbumCreated: (albumId: string) => void;
+  onAlbumChosen: (albumId: string) => void;
   onOpenStudio: (view: StudioView) => void;
 }) {
   const [memoryId, setMemoryId] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage>('questions');
   const [keepGoing, setKeepGoing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // The shared memory waits here while the person chooses which album it belongs to.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [lastDraft, setLastDraft] = useState('');
 
   const albumQuery = useAlbum(albumId ?? '');
+  const albumsQuery = useAlbums();
   const createAlbum = useCreateAlbum();
   const addMemory = useAddMemory();
   const askNext = useAskNextQuestion();
@@ -89,16 +95,24 @@ export function RememberFlow({
     return askNext.mutateAsync({ albumId: target.id, memoryId: id, expectedRevision: target.revision });
   }
 
-  async function share(text: string) {
+  async function share(text: string, choice: AlbumChoiceValue) {
     clearErrors();
-    let target = album;
-    if (!target) {
-      target = await createAlbum.mutateAsync({ ...DEFAULT_ALBUM, logline: 'A chapter waiting to reveal its dramatic shape.' });
-      onAlbumCreated(target.id);
-    }
+    const scattered = albumsQuery.data?.find((summary) => summary.title === DEFAULT_ALBUM.title);
+    const defaultLogline = 'A chapter waiting to reveal its dramatic shape.';
+    const target =
+      choice.kind === 'existing'
+        ? { id: choice.album.id, revision: choice.album.revision }
+        : choice.kind === 'scattered' && scattered
+          ? { id: scattered.id, revision: scattered.revision }
+          : await createAlbum.mutateAsync(
+              choice.kind === 'new' ? { title: choice.title, theme: choice.title, logline: defaultLogline } : { ...DEFAULT_ALBUM, logline: defaultLogline },
+            );
     const input = addMemoryInputSchema.parse({ title: titleFrom(text), sourceText: text });
     const updated = await addMemory.mutateAsync({ albumId: target.id, expectedRevision: target.revision, input });
+    onAlbumChosen(updated.id);
     const added = [...updated.memories].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]!;
+    setDraft(null);
+    setLastDraft('');
     setMemoryId(added.id);
     setStage('questions');
     setKeepGoing(false);
@@ -168,6 +182,7 @@ export function RememberFlow({
 
   function startOver() {
     clearErrors();
+    setDraft(null);
     setMemoryId(null);
     setStage('questions');
   }
@@ -204,11 +219,21 @@ export function RememberFlow({
 
       {albumId && albumQuery.isPending ? (
         <div className="grid min-h-[60vh] place-items-center text-[var(--haze-soft)]"><LoaderCircle className="animate-spin" aria-label="Loading" /></div>
+      ) : !memory && draft !== null ? (
+        <AlbumChoice
+          albums={(albumsQuery.data ?? []).filter((summary) => summary.title !== DEFAULT_ALBUM.title)}
+          pending={createAlbum.isPending || addMemory.isPending || askNext.isPending}
+          onChoose={(choice) => void share(draft, choice).catch(ignore)}
+          onBack={() => {
+            setLastDraft(draft);
+            setDraft(null);
+          }}
+        />
       ) : !memory ? (
         <ShareStep
-          pending={createAlbum.isPending || addMemory.isPending || askNext.isPending}
+          initialText={lastDraft}
           earlier={[...(album?.memories ?? [])].sort((left, right) => right.createdAt.localeCompare(left.createdAt))}
-          onShare={(text) => void share(text).catch(ignore)}
+          onShare={setDraft}
           onOpen={openMemory}
         />
       ) : stage === 'story' && notebook?.story ? (

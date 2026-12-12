@@ -3,17 +3,17 @@ import type { AlbumMemory } from '@elsewhere/contracts';
 import { MicButton } from '@/containers/narrative-studio/components/studio-ui';
 
 export function ShareStep({
-  pending,
+  initialText,
   earlier,
   onShare,
   onOpen,
 }: {
-  pending: boolean;
+  initialText: string;
   earlier: AlbumMemory[];
   onShare: (text: string) => void;
   onOpen: (memoryId: string) => void;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -37,9 +37,7 @@ export function ShareStep({
         />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <MicButton value={text} onChange={setText} />
-          <button className="haze-button ml-auto" disabled={pending || text.trim().length < 3}>
-            {pending ? 'Settling in…' : 'Begin'}
-          </button>
+          <button className="haze-button ml-auto" disabled={text.trim().length < 3}>Begin</button>
         </div>
       </form>
 
