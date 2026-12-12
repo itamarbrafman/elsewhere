@@ -36,6 +36,20 @@ describe('album repositories', () => {
 });
 
 describe('FileAlbumRepository', () => {
+  it('keeps an album deleted after reloading the store', async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), 'elsewhere-store-'));
+    const filePath = path.join(directory, 'albums.json');
+    const repository = new FileAlbumRepository(filePath, [demoAlbum]);
+    await repository.initialize();
+
+    expect(await repository.delete(demoAlbum.id)).toBe(true);
+    expect(await repository.delete(demoAlbum.id)).toBe(false);
+
+    const reloaded = new FileAlbumRepository(filePath, [demoAlbum]);
+    await reloaded.initialize();
+    expect(await reloaded.list()).toEqual([]);
+  });
+
   it('keeps saving after a failed write', async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), 'elsewhere-store-'));
     const storeDirectory = path.join(directory, 'data');

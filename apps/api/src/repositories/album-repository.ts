@@ -21,6 +21,8 @@ export interface AlbumRepository {
   save(album: MemoryAlbum, expectedUpdatedAt?: string): Promise<void>;
   findById(id: string): Promise<MemoryAlbum | null>;
   list(): Promise<AlbumSummary[]>;
+  /** Returns false when there was no album with this id. */
+  delete(id: string): Promise<boolean>;
 }
 
 function assertUnchanged(stored: MemoryAlbum | undefined, expectedUpdatedAt: string | undefined) {
@@ -55,6 +57,10 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.#albums.values()]
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .map(toSummary);
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return this.#albums.delete(id);
   }
 }
 
@@ -91,9 +97,15 @@ export class FileAlbumRepository implements AlbumRepository {
     assertUnchanged(this.#store.albums[index], expectedUpdatedAt);
     if (index >= 0) this.#store.albums[index] = structuredClone(parsed);
     else this.#store.albums.push(structuredClone(parsed));
-    const write = this.#writeQueue.then(() => this.#flush());
-    this.#writeQueue = write.catch(() => undefined);
-    await write;
+    await this.#queueFlush();
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const index = this.#store.albums.findIndex((item) => item.id === id);
+    if (index < 0) return false;
+    this.#store.albums.splice(index, 1);
+    await this.#queueFlush();
+    return true;
   }
 
   async findById(id: string): Promise<MemoryAlbum | null> {
@@ -105,6 +117,12 @@ export class FileAlbumRepository implements AlbumRepository {
     return [...this.#store.albums]
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .map(toSummary);
+  }
+
+  async #queueFlush(): Promise<void> {
+    const write = this.#writeQueue.then(() => this.#flush());
+    this.#writeQueue = write.catch(() => undefined);
+    await write;
   }
 
   async #flush(): Promise<void> {

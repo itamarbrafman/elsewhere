@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import {
+  addMemoryInputSchema,
   memoryAlbumSchema,
+  type AddMemoriesInput,
   type AddMemoryInput,
   type AnswerDirectorNoteInput,
   type CreateAlbumInput,
@@ -58,6 +60,10 @@ export class AlbumService {
     return album;
   }
 
+  async delete(albumId: string): Promise<void> {
+    if (!(await this.albums.delete(albumId))) throw new NarrativeStudioError('Album not found.');
+  }
+
   /** Loads an album for a change the client based on `expectedRevision`, if it sent one. */
   async getForUpdate(albumId: string, expectedRevision: number | undefined): Promise<MemoryAlbum> {
     const album = await this.get(albumId);
@@ -74,14 +80,17 @@ export class AlbumService {
     const album = await this.getForUpdate(albumId, expectedRevision);
     const loadedAt = album.updatedAt;
     const now = new Date().toISOString();
-    album.memories.push({
-      id: randomUUID(),
-      albumId,
-      ...input,
-      position: album.memories.length,
-      createdAt: now,
-      updatedAt: now,
-    });
+    album.memories.push(this.#newMemory(albumId, input, album.memories.length, now));
+    this.#markSourceChanged(album, now);
+    await this.albums.save(album, loadedAt);
+    return album;
+  }
+
+  async addMemories(albumId: string, input: AddMemoriesInput, expectedRevision?: number): Promise<MemoryAlbum> {
+    const album = await this.getForUpdate(albumId, expectedRevision);
+    const loadedAt = album.updatedAt;
+    const now = new Date().toISOString();
+    for (const memory of input.memories) album.memories.push(this.#newMemory(albumId, memory, album.memories.length, now));
     this.#markSourceChanged(album, now);
     await this.albums.save(album, loadedAt);
     return album;
@@ -126,6 +135,15 @@ export class AlbumService {
     note.response = input.response;
     note.status = 'answered';
     note.updatedAt = now;
+    if (input.asMemory) {
+      // The answer is a moment of its own: place it right after the memory the question was about.
+      const ordered = [...album.memories].sort((left, right) => left.position - right.position);
+      const anchorIndex = ordered.findIndex((memory) => memory.id === note.relatedMemoryIds[0]);
+      const memory = this.#newMemory(albumId, addMemoryInputSchema.parse({ title: input.asMemory.title, sourceText: input.response }), 0, now);
+      ordered.splice(anchorIndex >= 0 ? anchorIndex + 1 : ordered.length, 0, memory);
+      album.memories = ordered.map((item, position) => ({ ...item, position }));
+      note.becameMemoryId = memory.id;
+    }
     this.#markSourceChanged(album, now);
     await this.albums.save(album, loadedAt);
     return album;
@@ -144,6 +162,10 @@ export class AlbumService {
     album.updatedAt = now;
     await this.albums.save(album, loadedAt);
     return album;
+  }
+
+  #newMemory(albumId: string, input: AddMemoryInput, position: number, now: string): MemoryAlbum['memories'][number] {
+    return { id: randomUUID(), albumId, ...input, position, createdAt: now, updatedAt: now };
   }
 
   #markSourceChanged(album: MemoryAlbum, now: string) {

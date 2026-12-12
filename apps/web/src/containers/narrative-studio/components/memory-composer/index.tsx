@@ -1,16 +1,38 @@
 import { useState, type FormEvent } from 'react';
-import { PenLine } from 'lucide-react';
+import { PenLine, X } from 'lucide-react';
 import { emotionalBeatSchema, type AddMemoryInput, type AlbumMemory, type EmotionalBeat } from '@elsewhere/contracts';
-import { StudioModal, Field } from '../studio-ui';
+import { StudioModal, Field, MemoryPhoto, MicButton, PhotoPicker } from '../studio-ui';
 
 const EMOTIONAL_BEATS = emotionalBeatSchema.options;
 
-export function MemoryComposer({ memory, pending, onClose, onSave }: { memory: AlbumMemory | null; pending: boolean; onClose: () => void; onSave: (input: AddMemoryInput) => Promise<void> }) {
+function titleFrom(text: string): string {
+  const words = text.trim().split(/\s+/);
+  return words.length > 5 ? `${words.slice(0, 5).join(' ')}…` : words.join(' ');
+}
+
+export function MemoryComposer({
+  memory,
+  initialPhotoId,
+  pending,
+  uploading,
+  onUploadPhoto,
+  onClose,
+  onSave,
+}: {
+  memory: AlbumMemory | null;
+  initialPhotoId: string | null;
+  pending: boolean;
+  uploading: boolean;
+  onUploadPhoto: (photo: File) => Promise<string>;
+  onClose: () => void;
+  onSave: (input: AddMemoryInput) => Promise<void>;
+}) {
   const [title, setTitle] = useState(memory?.title ?? '');
   const [sourceText, setSourceText] = useState(memory?.sourceText ?? '');
   const [sensoryDetails, setSensoryDetails] = useState(memory?.sensoryDetails.join('\n') ?? '');
   const [emotionalContext, setEmotionalContext] = useState(memory?.emotionalContext ?? '');
   const [photoReference, setPhotoReference] = useState(memory?.photoReference ?? '');
+  const [photoId, setPhotoId] = useState(memory?.photoId ?? initialPhotoId);
   const [occurredOn, setOccurredOn] = useState(memory?.occurredOn ?? '');
   const [timeLabel, setTimeLabel] = useState(memory?.timeLabel ?? '');
   const [location, setLocation] = useState(memory?.location ?? '');
@@ -24,8 +46,9 @@ export function MemoryComposer({ memory, pending, onClose, onSave }: { memory: A
   async function submit(event: FormEvent) {
     event.preventDefault();
     await onSave({
-      title,
+      title: title.trim().length >= 2 ? title.trim() : titleFrom(sourceText),
       sourceText,
+      photoId,
       sensoryDetails: sensoryDetails.split('\n').map((item) => item.trim()).filter(Boolean),
       emotionalContext: emotionalContext || null,
       photoReference: photoReference || null,
@@ -44,11 +67,18 @@ export function MemoryComposer({ memory, pending, onClose, onSave }: { memory: A
   return (
     <StudioModal title={memory ? 'Edit memory' : 'Add a memory'} eyebrow="Guided memory">
       <form onSubmit={(event) => void submit(event)} className="space-y-6">
-        <Field number="1" label="Give this memory a short title">
-          <input className="studio-input" value={title} onChange={(event) => setTitle(event.target.value)} required minLength={2} placeholder="Breakfast at dawn" />
+        {photoId ? (
+          <div className="relative w-fit">
+            <MemoryPhoto photoId={photoId} className="max-h-72" />
+            <button type="button" onClick={() => setPhotoId(null)} className="icon-button absolute right-2 top-2 !size-8 bg-black/60" aria-label="Remove photo"><X size={14} /></button>
+          </div>
+        ) : null}
+        <Field number="1" label="What happened? A line is enough to start">
+          <textarea className="studio-input resize-none font-serif text-lg leading-7" rows={6} value={sourceText} onChange={(event) => setSourceText(event.target.value)} required minLength={3} placeholder="Tell the memory simply, in your own words…" />
         </Field>
-        <Field number="2" label="What happened?">
-          <textarea className="studio-input resize-none font-serif text-lg leading-7" rows={7} value={sourceText} onChange={(event) => setSourceText(event.target.value)} required minLength={20} placeholder="Tell the memory simply, in your own words…" />
+        <MicButton value={sourceText} onChange={setSourceText} />
+        <Field number="2" label="A short title (optional)">
+          <input className="studio-input" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} placeholder="Breakfast at dawn" />
         </Field>
         <Field number="3" label="What sensory details do you remember? One per line.">
           <textarea className="studio-input resize-none" rows={4} value={sensoryDetails} onChange={(event) => setSensoryDetails(event.target.value)} placeholder={'Cold coffee\nPink light on the windows\nThe sound of a camera shutter'} />
@@ -57,8 +87,14 @@ export function MemoryComposer({ memory, pending, onClose, onSave }: { memory: A
           <textarea className="studio-input resize-none" rows={3} value={emotionalContext} onChange={(event) => setEmotionalContext(event.target.value)} placeholder="You can answer directly or describe how it showed up in the moment." />
         </Field>
         <Field number="5" label="Does this memory connect to a specific photo?">
-          <input className="studio-input" value={photoReference} onChange={(event) => setPhotoReference(event.target.value)} placeholder="Paste a link or describe the photo" />
+          <input className="studio-input" value={photoReference} onChange={(event) => setPhotoReference(event.target.value)} placeholder="Describe the photo, or paste a link" />
         </Field>
+        {!photoId ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <PhotoPicker label="Attach the photo" uploading={uploading} onPick={(photo) => void onUploadPhoto(photo).then(setPhotoId).catch(() => undefined)} />
+            <span className="text-xs text-white/30">Photos stay on this computer. The AI does not see them.</span>
+          </div>
+        ) : null}
 
         <details className="rounded-2xl border border-white/8 bg-black/10 p-4">
           <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-white/42">Optional date, place, and people</summary>
@@ -98,7 +134,7 @@ export function MemoryComposer({ memory, pending, onClose, onSave }: { memory: A
 
         <div className="flex justify-end gap-3">
           <button type="button" onClick={onClose} className="studio-button">Cancel</button>
-          <button disabled={pending || sourceText.trim().length < 20} className="studio-button studio-button-gold"><PenLine size={15} />{pending ? 'Saving…' : memory ? 'Save changes' : 'Add to timeline'}</button>
+          <button disabled={pending || sourceText.trim().length < 3} className="studio-button studio-button-gold"><PenLine size={15} />{pending ? 'Saving…' : memory ? 'Save changes' : 'Add to timeline'}</button>
         </div>
       </form>
     </StudioModal>

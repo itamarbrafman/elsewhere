@@ -37,6 +37,24 @@ describe('Elsewhere narrative studio API', () => {
     expect(memoryAlbumSchema.parse(response.json())).toMatchObject({ title: 'The London Week', revision: 1, memories: [] });
   });
 
+  it('deletes an album', async () => {
+    const testApp = await createTestApp();
+    const preflight = await testApp.inject({
+      method: 'OPTIONS',
+      url: `/v1/albums/${demoAlbum.id}`,
+      headers: { origin: 'http://localhost:3000', 'access-control-request-method': 'DELETE' },
+    });
+    expect(preflight.headers['access-control-allow-methods']).toContain('DELETE');
+    const deleted = await testApp.inject({ method: 'DELETE', url: `/v1/albums/${demoAlbum.id}` });
+    const fetched = await testApp.inject({ method: 'GET', url: `/v1/albums/${demoAlbum.id}` });
+    const deletedAgain = await testApp.inject({ method: 'DELETE', url: `/v1/albums/${demoAlbum.id}` });
+    const albums = await testApp.inject({ method: 'GET', url: '/v1/albums' });
+    expect(deleted.statusCode).toBe(204);
+    expect(fetched.statusCode).toBe(404);
+    expect(deletedAgain.statusCode).toBe(404);
+    expect(albums.json()).toEqual([]);
+  });
+
   it('adds memories and makes timeline order part of the album revision', async () => {
     const testApp = await createTestApp();
     const created = await testApp.inject({
@@ -70,9 +88,10 @@ describe('Elsewhere narrative studio API', () => {
     const response = await testApp.inject({ method: 'POST', url: `/v1/albums/${demoAlbum.id}/direct` });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ status: 'directing', analysis: { basedOnRevision: 3 } });
-    expect(response.json().directorNotes.filter((note: { status: string }) => note.status === 'open')).toEqual([
-      expect.objectContaining({ status: 'open', priority: 1 }),
-    ]);
+    const open = response.json().directorNotes.filter((note: { status: string }) => note.status === 'open');
+    expect(open.length).toBeGreaterThanOrEqual(1);
+    expect(open.length).toBeLessThanOrEqual(3);
+    expect(new Set(open.map((note: { question: string }) => note.question)).size).toBe(open.length);
     expect(response.json().analysis.cinematicAnchors.length).toBeGreaterThan(0);
   });
 

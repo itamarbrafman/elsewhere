@@ -1,19 +1,27 @@
 import {
+  addMemoriesInputSchema,
   addMemoryInputSchema,
   albumSummarySchema,
   answerDirectorNoteInputSchema,
   createAlbumInputSchema,
+  draftMemoriesInputSchema,
   generateScreenplayInputSchema,
   memoryAlbumSchema,
+  memoryDraftsSchema,
+  photoUploadSchema,
   reorderMemoriesInputSchema,
+  reviewScreenplayLineInputSchema,
   updateMemoryInputSchema,
+  type AddMemoriesInput,
   type AddMemoryInput,
   type AlbumSummary,
   type AnswerDirectorNoteInput,
   type CreateAlbumInput,
   type GenerateScreenplayInput,
   type MemoryAlbum,
+  type MemoryDrafts,
   type ReorderMemoriesInput,
+  type ReviewScreenplayLineInput,
   type UpdateMemoryInput,
 } from '@elsewhere/contracts';
 
@@ -44,7 +52,7 @@ async function jsonRequest<T>(path: string, init: RequestInit, parse: (value: un
   try {
     response = await fetch(`${apiBase}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init.headers },
+      headers: { ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers },
     });
   } catch {
     throw new Error('The Elsewhere studio API is not running. Start the project with pnpm dev, then try again.');
@@ -53,7 +61,7 @@ async function jsonRequest<T>(path: string, init: RequestInit, parse: (value: un
     const payload = (await response.json().catch(() => null)) as { message?: string } | null;
     throw new ApiError(payload?.message ?? 'The studio could not save this cut. Please try again.', response.status);
   }
-  return parse(await response.json());
+  return parse(response.status === 204 ? undefined : await response.json());
 }
 
 export async function listAlbums(): Promise<AlbumSummary[]> {
@@ -62,6 +70,10 @@ export async function listAlbums(): Promise<AlbumSummary[]> {
 
 export async function getAlbum(albumId: string): Promise<MemoryAlbum> {
   return jsonRequest(`/albums/${albumId}`, { method: 'GET' }, (value) => memoryAlbumSchema.parse(value));
+}
+
+export async function deleteAlbum(albumId: string): Promise<void> {
+  return jsonRequest(`/albums/${albumId}`, { method: 'DELETE' }, () => undefined);
 }
 
 export async function createAlbum(input: CreateAlbumInput): Promise<MemoryAlbum> {
@@ -129,4 +141,39 @@ export async function generateScreenplay(albumId: string, input: GenerateScreenp
     { headers: basedOn(expectedRevision), method: 'POST', body: JSON.stringify(generateScreenplayInputSchema.parse(input)) },
     (value) => memoryAlbumSchema.parse(value),
   );
+}
+
+export async function addMemories(albumId: string, input: AddMemoriesInput, expectedRevision: number): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `/albums/${albumId}/memories/batch`,
+    { headers: basedOn(expectedRevision), method: 'POST', body: JSON.stringify(addMemoriesInputSchema.parse(input)) },
+    (value) => memoryAlbumSchema.parse(value),
+  );
+}
+
+export async function draftMemories(text: string): Promise<MemoryDrafts> {
+  return jsonRequest(
+    '/memory-drafts',
+    { method: 'POST', body: JSON.stringify(draftMemoriesInputSchema.parse({ text })) },
+    (value) => memoryDraftsSchema.parse(value),
+  );
+}
+
+export async function reviewScreenplayLine(albumId: string, input: ReviewScreenplayLineInput, expectedRevision: number): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `/albums/${albumId}/screenplay/lines`,
+    { headers: basedOn(expectedRevision), method: 'POST', body: JSON.stringify(reviewScreenplayLineInputSchema.parse(input)) },
+    (value) => memoryAlbumSchema.parse(value),
+  );
+}
+
+export async function uploadPhoto(photo: Blob): Promise<string> {
+  const { photoId } = await jsonRequest('/photos', { method: 'POST', headers: { 'Content-Type': photo.type }, body: photo }, (value) =>
+    photoUploadSchema.parse(value),
+  );
+  return photoId;
+}
+
+export function photoUrl(photoId: string): string {
+  return `${apiBase}/photos/${encodeURIComponent(photoId)}`;
 }

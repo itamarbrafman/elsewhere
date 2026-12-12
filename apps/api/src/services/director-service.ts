@@ -5,8 +5,13 @@ import { runStructuredAgent } from '../agents/run-structured-agent.js';
 import { isAiEnabled } from '../config/env.js';
 import type { AlbumRepository } from '../repositories/album-repository.js';
 import { AlbumService, NarrativeStudioError } from './album-service.js';
+import { cleanModelText } from './provenance.js';
 
-type DirectorQuestionDraft = Omit<DirectorNote, 'id' | 'status' | 'response' | 'createdAt' | 'updatedAt'>;
+type DirectorQuestionDraft = Omit<DirectorNote, 'id' | 'status' | 'response' | 'becameMemoryId' | 'createdAt' | 'updatedAt'>;
+
+/** Memories shorter than this get an "expand" question so a one-line memory can grow. */
+export const SHORT_MEMORY_LENGTH = 60;
+const MAX_QUESTIONS = 3;
 
 export class NarrativeDirectorService {
   readonly #albumService: AlbumService;
@@ -42,6 +47,9 @@ export class NarrativeDirectorService {
                   sensoryDetails: memory.sensoryDetails,
                   rememberedImage: memory.rememberedImage,
                   factualAnchors: memory.factualAnchors,
+                  isShort: memory.sourceText.length < SHORT_MEMORY_LENGTH,
+                  hasPhoto: Boolean(memory.photoId),
+                  photoDescription: memory.photoReference,
                 })),
               answeredDirectorQuestions: album.directorNotes
                 .filter((note) => note.status === 'answered')
@@ -88,9 +96,13 @@ export class NarrativeDirectorService {
         .map((note) => ({
           id: randomUUID(),
           ...note,
+          question: cleanModelText(note.question),
+          observation: cleanModelText(note.observation),
+          whyItMatters: cleanModelText(note.whyItMatters),
           relatedMemoryIds: note.relatedMemoryIds.filter((id) => validIds.has(id)),
           status: 'open' as const,
           response: null,
+          becameMemoryId: null,
           createdAt: now,
           updatedAt: now,
         })),
@@ -157,79 +169,109 @@ export class NarrativeDirectorService {
         })),
         directorStatement: 'Stay close to the remembered image. Let framing, sequence, and silence create feeling; do not improve the facts.',
       },
-      notes: [this.#nextFallbackQuestion(album, ordered)],
+      notes: this.#fallbackQuestions(album, ordered),
     };
   }
 
-  #nextFallbackQuestion(album: MemoryAlbum, ordered: MemoryAlbum['memories']): DirectorQuestionDraft {
-    const first = ordered[0]!;
-    const second = ordered[1];
-    const answeredApproaches = new Set(
-      album.directorNotes.filter((note) => note.status === 'answered').map((note) => note.approach),
-    );
+  #fallbackQuestions(album: MemoryAlbum, ordered: MemoryAlbum['memories']): DirectorQuestionDraft[] {
+    // A question is settled once it was answered or dismissed for the same memories.
+    const settled = (approach: DirectorNote['approach'], memoryIds: string[]) =>
+      album.directorNotes.some(
+        (note) => note.status !== 'open' && note.approach === approach && memoryIds.every((id) => note.relatedMemoryIds.includes(id)),
+      );
+    const questions: DirectorQuestionDraft[] = [];
+    const add = (question: DirectorQuestionDraft) => {
+      if (questions.length < MAX_QUESTIONS && !settled(question.approach, question.relatedMemoryIds)) questions.push(question);
+    };
 
-    if (!first.rememberedImage && !answeredApproaches.has('image')) {
-      return {
+    for (const memory of ordered.filter((item) => item.photoId)) {
+      add({
+        type: 'missing_scene',
+        approach: 'photo',
+        observation: `“${memory.title}” has a photo.`,
+        question: 'Look at the photo. Who took it, and what happened just after it was taken?',
+        whyItMatters: 'A photo freezes one frame; the film needs the moment around it.',
+        relatedMemoryIds: [memory.id],
+        priority: 1,
+      });
+    }
+    for (const memory of ordered.filter((item) => item.sourceText.length < SHORT_MEMORY_LENGTH)) {
+      add({
+        type: 'context',
+        approach: 'expand',
+        observation: `“${memory.title}” is only a line so far.`,
+        question: `Take me into “${memory.title}”. Where were you, and what is the first thing you remember happening?`,
+        whyItMatters: 'A scene needs a place and a first moment before it can move.',
+        relatedMemoryIds: [memory.id],
+        priority: 1,
+      });
+    }
+    for (const memory of ordered.filter((item) => !item.rememberedImage)) {
+      add({
         type: 'emotional_beat',
         approach: 'image',
-        observation: `“${first.title}” describes what happened, but no single remembered frame has been named yet.`,
+        observation: `“${memory.title}” describes what happened, but no single remembered frame has been named yet.`,
         question: 'If this memory were one still frame, what is inside it—and what detail does your eye keep returning to?',
         whyItMatters: 'The image the memory preserves can carry emotion without the screenplay naming it.',
-        relatedMemoryIds: [first.id],
-        priority: 1,
-      };
+        relatedMemoryIds: [memory.id],
+        priority: 2,
+      });
     }
-
-    if (!answeredApproaches.has('transition')) {
-      return {
+    if (ordered.length === 1) {
+      const only = ordered[0]!;
+      add({
         type: 'missing_scene',
         approach: 'transition',
-        observation: second
-          ? `The album cuts from “${first.title}” to “${second.title}” without supplied connective action.`
-          : `“${first.title}” currently has no supplied scene immediately before or after it.`,
-        question: second
-          ? `What is the last thing you remember before “${first.title}” gives way to “${second.title}”?`
-          : 'What happened immediately before this memory begins, and what is the first thing you remember after it ends?',
+        observation: `“${only.title}” currently has no supplied scene immediately before or after it.`,
+        question: 'What happened immediately before this memory begins, and what is the first thing you remember after it ends?',
         whyItMatters: 'The answer gives the edit a truthful transition instead of an invented bridge.',
-        relatedMemoryIds: second ? [first.id, second.id] : [first.id],
-        priority: 1,
-      };
+        relatedMemoryIds: [only.id],
+        priority: 2,
+      });
     }
-
-    if (!answeredApproaches.has('behavior')) {
-      return {
+    ordered.slice(0, -1).forEach((memory, index) => {
+      const next = ordered[index + 1]!;
+      add({
+        type: 'missing_scene',
+        approach: 'transition',
+        observation: `The album cuts from “${memory.title}” to “${next.title}” without supplied connective action.`,
+        question: `What is the last thing you remember before “${memory.title}” gives way to “${next.title}”?`,
+        whyItMatters: 'The answer gives the edit a truthful transition instead of an invented bridge.',
+        relatedMemoryIds: [memory.id, next.id],
+        priority: 2,
+      });
+    });
+    for (const memory of ordered) {
+      add({
         type: 'character',
         approach: 'behavior',
-        observation: first.people.length
-          ? `The memory names ${first.people.join(', ')}, but the frame contains little about how they physically held the moment.`
-          : `The memory supplies the event, but the physical behavior inside the frame is still sparse.`,
+        observation: memory.people.length
+          ? `“${memory.title}” names ${memory.people.join(', ')}, but says little about how they physically held the moment.`
+          : `“${memory.title}” supplies the event, but the physical behavior inside the frame is still sparse.`,
         question: 'If the scene played with the sound off, what small gesture or movement would tell us what mattered?',
-        whyItMatters: 'Behavior can reveal the emotional beat without turning the interview into an explanation.',
-        relatedMemoryIds: [first.id],
-        priority: 1,
-      };
-    }
-
-    if (!answeredApproaches.has('silence')) {
-      return {
+        whyItMatters: 'Behavior can reveal the emotional beat without explaining it.',
+        relatedMemoryIds: [memory.id],
+        priority: 3,
+      });
+      add({
         type: 'context',
         approach: 'silence',
-        observation: `The supplied account of “${first.title}” leaves the pauses and hesitations open.`,
+        observation: `The account of “${memory.title}” leaves the pauses and hesitations open.`,
         question: 'Is there a silence, hesitation, or unfinished sentence you still remember from this moment?',
-        whyItMatters: 'What was not said may determine the rhythm of the scene without requiring an interpretation.',
-        relatedMemoryIds: [first.id],
-        priority: 1,
-      };
+        whyItMatters: 'What was not said may set the rhythm of the scene without requiring an interpretation.',
+        relatedMemoryIds: [memory.id],
+        priority: 3,
+      });
+      add({
+        type: 'emotional_beat',
+        approach: 'direct_emotion',
+        observation: `The image and behavior of “${memory.title}” are becoming clear, but the immediate desire inside the moment is not yet supplied.`,
+        question: 'At that exact moment, what did you most want to happen next?',
+        whyItMatters: 'A concrete desire gives the scene direction without assigning meaning to the memory.',
+        relatedMemoryIds: [memory.id],
+        priority: 4,
+      });
     }
-
-    return {
-      type: 'emotional_beat',
-      approach: 'direct_emotion',
-      observation: `The image and behavior of “${first.title}” are becoming clear, but the immediate desire inside the moment is not yet supplied.`,
-      question: 'At that exact moment, what did you most want to happen next?',
-      whyItMatters: 'A concrete desire gives the scene direction without assigning meaning to the memory.',
-      relatedMemoryIds: [first.id],
-      priority: 1,
-    };
+    return questions;
   }
 }

@@ -20,7 +20,7 @@ From the project review on 2026-11-19. Already fixed: album store path (data now
 ## P2 — Missing features
 
 - [ ] Delete a memory (with confirmation; bumps the revision).
-- [ ] Delete an album.
+- [x] Delete an album (sidebar trash icon, confirm dialog, `DELETE /v1/albums/:albumId`). Uploaded photo files are not removed yet.
 - [ ] Export an album (JSON) and a screenplay (text or Fountain/PDF).
 - [ ] Modals: close on Escape, trap focus, and return focus when closed (`StudioModal`).
 - [ ] Run generation as a background job. Director and screenplay requests currently block for about 2–3 min on local Ollama with no progress or cancel. Add a job with status polling or streaming, and a cancel button.
@@ -48,9 +48,28 @@ From the project review on 2026-11-19. Already fixed: album store path (data now
 - [ ] Move storage from JSON to Postgres. `docker-compose.yml` already defines Postgres and Redis, but nothing uses them.
 - [x] Optimistic revision conflicts (done 2026-11-19). Every change sends `If-Match: "<revision>"`. A stale view gets a 409, sees a message, and the album reloads automatically. Saves are compare-and-set on `updatedAt`. Director and screenplay generation apply their results to the latest album, so edits made while the model is working are kept, and the new cut is shown as stale if the timeline changed.
 
+## Screenplay quality (open)
+
+- [ ] Try a larger local model (`gemma4:26b`, 16 GB) and compare dialogue against the 12B model.
+- [ ] Raise the per-scene dialogue floor (currently 3) once the model handles it.
+- [ ] Require everyone listed in a memory's `people` to appear in that memory's scene.
+- [ ] Add a Claude (Anthropic API) provider. Needs an Anthropic API key, which is separate from a Claude subscription.
+- [ ] Delete a memory is still open; so is removing photo files when an album is deleted.
+
 ## Housekeeping
 
-- [ ] `git init` and make a first commit. The project has no version control yet.
+- [x] `git init`, first commit, pushed to the private repo https://github.com/itamarbrafman/elsewhere (2026-11-19).
 - [ ] Delete `.env.save`. It's an old storyworld-era config that contains an OpenAI key, and the app doesn't use it.
 - [ ] Delete `apps/api/data/worlds.json` (148 KB of storyworld-era data, unused) and `apps/api/data/albums.seed-backup.json` once you're happy with the migrated data.
 - [ ] Remove the empty `work/` folder, and the empty leftover `~/Documents/Codex/2026-07-11/can/elsewhere-storyworld/`.
+
+## Product direction (see docs/product-direction.md)
+
+- [x] #2 Remembered / imagined lines with keep, rewrite, correct (2026-11-19).
+- [x] #3 Remembering session as the default view (2026-11-19).
+- [x] #4 Easier input: one-line memories, dictation, quick capture, local photos (2026-11-19).
+- [ ] #1 Run 5–10 real sets of memories through it and judge the output.
+- [ ] #5 Shareable end product (PDF / storyboard / audio).
+- [ ] #6 Pick one audience.
+- [ ] #7 Decide the privacy position. Note: dictation uses the browser's speech service, which in Chrome sends audio to Google.
+- [ ] Screenplays saved before line labels existed show every line as "imagined" until rebuilt.

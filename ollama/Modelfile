@@ -1,5 +1,5 @@
-FROM qwen3:8b
+FROM gemma4:12b
 
-# Elsewhere sends a sizeable JSON Schema plus canon context to each specialist.
-# The default 4K context is too small for later world-building stages.
-PARAMETER num_ctx 8192
+# Each request carries a JSON Schema plus every memory in the album, and Ollama silently truncates
+# anything past num_ctx. 16K leaves room for longer albums; the 4K default is far too small.
+PARAMETER num_ctx 16384

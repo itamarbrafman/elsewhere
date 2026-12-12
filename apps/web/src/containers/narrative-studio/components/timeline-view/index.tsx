@@ -1,8 +1,7 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, GripVertical, LoaderCircle, MapPin, Plus } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, GripVertical, LoaderCircle, MapPin, Plus, Sparkles } from 'lucide-react';
 import { type AlbumMemory, type MemoryAlbum } from '@elsewhere/contracts';
-import { DirectorNotePanel } from '../director-note-panel';
 import { AnalysisPanel } from '../analysis-panel';
-import { PhotoReference } from '../studio-ui';
+import { MemoryPhoto, PhotoReference } from '../studio-ui';
 
 export function TimelineView({
   album,
@@ -16,13 +15,8 @@ export function TimelineView({
   onGenerate,
   directorIntent,
   onDirectorIntentChange,
-  onDirect,
-  onAnswerDirectorNote,
-  onDismissDirectorNote,
+  onOpenSession,
   generating,
-  directing,
-  answeringDirectorNote,
-  dismissingDirectorNote,
 }: {
   album: MemoryAlbum;
   memories: AlbumMemory[];
@@ -35,17 +29,10 @@ export function TimelineView({
   onGenerate: () => void;
   directorIntent: string;
   onDirectorIntentChange: (value: string) => void;
-  onDirect: () => void;
-  onAnswerDirectorNote: (noteId: string, response: string) => void;
-  onDismissDirectorNote: (noteId: string) => void;
+  onOpenSession: () => void;
   generating: boolean;
-  directing: boolean;
-  answeringDirectorNote: boolean;
-  dismissingDirectorNote: boolean;
 }) {
-  const openDirectorNote = [...album.directorNotes]
-    .filter((note) => note.status === 'open')
-    .sort((left, right) => left.priority - right.priority || left.createdAt.localeCompare(right.createdAt))[0] ?? null;
+  const openQuestions = album.directorNotes.filter((note) => note.status === 'open').length;
 
   return (
     <div className="mx-auto max-w-5xl p-4 md:p-8 xl:p-10">
@@ -81,17 +68,10 @@ export function TimelineView({
       </section>
 
       {memories.length ? (
-        <DirectorNotePanel
-          key={openDirectorNote?.id ?? 'no-open-director-note'}
-          album={album}
-          note={openDirectorNote}
-          directing={directing}
-          answering={answeringDirectorNote}
-          dismissing={dismissingDirectorNote}
-          onDirect={onDirect}
-          onAnswer={onAnswerDirectorNote}
-          onDismiss={onDismissDirectorNote}
-        />
+        <button onClick={onOpenSession} className="mt-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-amber-100/12 bg-amber-100/[0.04] px-5 py-4 text-left text-sm text-white/60 transition hover:border-amber-100/25">
+          <span className="flex items-center gap-3"><Sparkles size={15} className="text-amber-100/60" />{openQuestions ? `The director has ${openQuestions} ${openQuestions === 1 ? 'question' : 'questions'} for you.` : 'Let the director ask you about these memories.'}</span>
+          <span className="text-xs uppercase tracking-[0.12em] text-amber-100/60">Remember →</span>
+        </button>
       ) : null}
 
       {album.analysis ? <AnalysisPanel album={album} analysis={album.analysis} /> : null}
@@ -114,7 +94,9 @@ export function TimelineView({
                   <h2 className="font-serif text-xl text-white/92 md:text-2xl">{memory.title}</h2>
                   {memory.occurredOn ? <span className="text-xs text-white/30">{memory.occurredOn}</span> : null}
                 </div>
+                {memory.photoId ? <MemoryPhoto photoId={memory.photoId} className="mt-3 max-h-48" /> : null}
                 <p className="mt-3 whitespace-pre-line text-sm leading-6 text-white/48">{memory.sourceText}</p>
+                <AddedDetails album={album} memoryId={memory.id} />
 
                 {memory.sensoryDetails.length ? <div className="mt-4 flex flex-wrap gap-2">{memory.sensoryDetails.map((detail) => <span key={detail} className="rounded-full border border-white/8 bg-white/[0.03] px-3 py-1 text-xs text-white/38">{detail}</span>)}</div> : null}
                 {memory.emotionalContext ? <p className="mt-4 border-l border-amber-100/20 pl-3 font-serif text-sm italic leading-6 text-amber-50/55">{memory.emotionalContext}</p> : null}
@@ -142,5 +124,23 @@ export function TimelineView({
         </button>
       )}
     </div>
+  );
+}
+
+/** Answers to the director that enrich this memory, so the memory visibly grows. */
+function AddedDetails({ album, memoryId }: { album: MemoryAlbum; memoryId: string }) {
+  const details = album.directorNotes.filter(
+    (note) => note.status === 'answered' && note.response && note.becameMemoryId === null && note.relatedMemoryIds.includes(memoryId),
+  );
+  if (!details.length) return null;
+  return (
+    <ul className="mt-4 space-y-2 border-l border-amber-100/15 pl-3">
+      {details.map((note) => (
+        <li key={note.id} className="text-sm leading-6 text-white/55">
+          <span className="block text-[0.68rem] uppercase tracking-[0.1em] text-white/25">{note.approach === 'correction' ? 'Corrected in the screenplay' : note.question}</span>
+          {note.response}
+        </li>
+      ))}
+    </ul>
   );
 }

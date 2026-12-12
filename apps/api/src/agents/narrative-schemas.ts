@@ -1,5 +1,18 @@
-import { screenplayLineSchema } from '@elsewhere/contracts';
 import { z } from 'zod';
+
+const generatedProvenanceSchema = z.enum(['remembered', 'imagined']);
+
+const generatedLineSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('action'), text: z.string(), provenance: generatedProvenanceSchema }),
+  z.object({
+    type: z.literal('dialogue'),
+    character: z.string(),
+    parenthetical: z.string().nullable(),
+    text: z.string(),
+    provenance: generatedProvenanceSchema,
+  }),
+  z.object({ type: z.literal('transition'), text: z.string() }),
+]);
 
 export const directorOutputSchema = z.object({
   analysis: z.object({
@@ -42,11 +55,11 @@ export const directorOutputSchema = z.object({
       question: z.string(),
       whyItMatters: z.string(),
       relatedMemoryIds: z.array(z.string()),
-      approach: z.enum(['image', 'transition', 'sensory_detail', 'behavior', 'silence', 'direct_emotion']),
+      approach: z.enum(['image', 'transition', 'sensory_detail', 'behavior', 'silence', 'direct_emotion', 'expand', 'photo']),
       observation: z.string(),
       priority: z.number().int().min(1).max(5),
     }),
-  ).length(1),
+  ).min(1).max(3),
 });
 
 export const albumScreenplayOutputSchema = z.object({
@@ -63,7 +76,25 @@ export const albumScreenplayOutputSchema = z.object({
       visualMotif: z.string(),
       groundedDetails: z.array(z.string()).min(1).max(10),
       illustrationPrompt: z.string(),
-      lines: z.array(screenplayLineSchema).min(5).max(40),
+      lines: z
+        .array(generatedLineSchema)
+        .min(6)
+        .max(40)
+        .refine((lines) => lines.filter((line) => line.type === 'dialogue').length >= 3, 'Every scene needs at least three dialogue lines.'),
     }),
   ).min(2).max(6),
+});
+
+export const memorySplitOutputSchema = z.object({
+  memories: z.array(
+    z.object({
+      title: z.string(),
+      excerpt: z.string(),
+      occurredOn: z.string().nullable(),
+      timeLabel: z.string().nullable(),
+      location: z.string().nullable(),
+      people: z.array(z.string()),
+      sensoryDetails: z.array(z.string()),
+    }),
+  ).min(1).max(30),
 });

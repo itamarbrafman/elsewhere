@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoAlbum } from '@elsewhere/contracts';
-import { addMemory, generateScreenplay, getAlbum, listAlbums } from './album-service';
+import { addMemory, deleteAlbum, generateScreenplay, getAlbum, listAlbums } from './album-service';
 
 function respondWith(body: unknown, status = 200) {
   return vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -20,8 +20,16 @@ describe('album service', () => {
     expect(album.id).toBe(demoAlbum.id);
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/backend/albums/${demoAlbum.id}`,
-      expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ 'Content-Type': 'application/json' }) }),
+      expect.objectContaining({ method: 'GET', headers: {} }),
     );
+  });
+
+  it('deletes an album without a JSON body and accepts an empty 204 response', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(deleteAlbum(demoAlbum.id)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(`/api/backend/albums/${demoAlbum.id}`, { method: 'DELETE', headers: {} });
   });
 
   it('sends validated input with defaults applied', async () => {

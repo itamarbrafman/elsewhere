@@ -26,7 +26,7 @@ export const albumMemorySchema = z.object({
   id: z.string(),
   albumId: z.string(),
   title: z.string().min(1),
-  sourceText: z.string().min(10),
+  sourceText: z.string().min(3),
   occurredOn: z.string().nullable(),
   timeLabel: z.string().nullable(),
   location: z.string().nullable(),
@@ -34,6 +34,7 @@ export const albumMemorySchema = z.object({
   sensoryDetails: z.array(z.string()),
   emotionalContext: z.string().nullable().default(null),
   photoReference: z.string().nullable().default(null),
+  photoId: z.string().nullable().default(null),
   rememberedImage: z.string().nullable().default(null),
   factualAnchors: z.array(z.string()).default([]),
   emotionalBeat: emotionalBeatSchema,
@@ -44,17 +45,31 @@ export const albumMemorySchema = z.object({
   updatedAt: z.string(),
 });
 
+export const directorApproachSchema = z.enum([
+  'image',
+  'transition',
+  'sensory_detail',
+  'behavior',
+  'silence',
+  'direct_emotion',
+  'expand',
+  'photo',
+  'correction',
+]);
+
 export const directorNoteSchema = z.object({
   id: z.string(),
   type: z.enum(['missing_scene', 'emotional_beat', 'context', 'causality', 'character', 'payoff']),
   question: z.string(),
   whyItMatters: z.string(),
   relatedMemoryIds: z.array(z.string()),
-  approach: z.enum(['image', 'transition', 'sensory_detail', 'behavior', 'silence', 'direct_emotion']).default('sensory_detail'),
+  approach: directorApproachSchema.default('sensory_detail'),
   observation: z.string().default(''),
   priority: z.number().int().min(1).max(5).default(3),
   status: z.enum(['open', 'answered', 'dismissed']),
   response: z.string().nullable(),
+  /** Set when the answer was added to the timeline as its own memory instead of as a clarification. */
+  becameMemoryId: z.string().nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -95,13 +110,21 @@ export const narrativeAnalysisSchema = z.object({
   directorStatement: z.string(),
 });
 
+/**
+ * Where a screenplay line comes from. `remembered` and `imagined` are set at generation time; the rest record
+ * the user's review: `kept` (imagined, accepted), `rewritten` (imagined, reworded), `corrected` (replaced with
+ * what really happened, which is also stored as source material).
+ */
+export const lineProvenanceSchema = z.enum(['remembered', 'imagined', 'kept', 'rewritten', 'corrected']);
+
 export const screenplayLineSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('action'), text: z.string() }),
+  z.object({ type: z.literal('action'), text: z.string(), provenance: lineProvenanceSchema.default('imagined') }),
   z.object({
     type: z.literal('dialogue'),
     character: z.string(),
     parenthetical: z.string().nullable(),
     text: z.string(),
+    provenance: lineProvenanceSchema.default('imagined'),
   }),
   z.object({ type: z.literal('transition'), text: z.string() }),
 ]);
@@ -127,7 +150,7 @@ export const albumScreenplaySchema = z.object({
       visualMotif: z.string(),
       groundedDetails: z.array(z.string()).max(10).default([]),
       illustrationPrompt: z.string(),
-      lines: z.array(screenplayLineSchema).min(5).max(40),
+      lines: z.array(screenplayLineSchema).min(1).max(40),
     }),
   ).min(2).max(8),
 });
@@ -170,7 +193,7 @@ export const createAlbumInputSchema = z.object({
 
 export const addMemoryInputSchema = z.object({
   title: z.string().trim().min(2).max(140),
-  sourceText: z.string().trim().min(20).max(8_000),
+  sourceText: z.string().trim().min(3).max(8_000),
   occurredOn: z.string().trim().nullable().default(null),
   timeLabel: z.string().trim().max(100).nullable().default(null),
   location: z.string().trim().max(160).nullable().default(null),
@@ -178,6 +201,7 @@ export const addMemoryInputSchema = z.object({
   sensoryDetails: z.array(z.string().trim().min(1).max(180)).max(12).default([]),
   emotionalContext: z.string().trim().max(1_000).nullable().default(null),
   photoReference: z.string().trim().max(1_000).nullable().default(null),
+  photoId: z.string().trim().max(100).nullable().default(null),
   rememberedImage: z.string().trim().max(500).nullable().default(null),
   factualAnchors: z.array(z.string().trim().min(1).max(300)).max(12).default([]),
   emotionalBeat: emotionalBeatSchema.default('connection'),
@@ -193,7 +217,39 @@ export const reorderMemoriesInputSchema = z.object({
 
 export const answerDirectorNoteInputSchema = z.object({
   response: z.string().trim().min(2).max(2_000),
+  /** Add the answer to the timeline as its own memory, placed after the first related memory. */
+  asMemory: z.object({ title: z.string().trim().min(2).max(140) }).nullable().default(null),
 });
+
+export const addMemoriesInputSchema = z.object({
+  memories: z.array(addMemoryInputSchema).min(1).max(30),
+});
+
+export const draftMemoriesInputSchema = z.object({
+  text: z.string().trim().min(3).max(20_000),
+});
+
+export const memoryDraftsSchema = z.object({
+  drafts: z.array(addMemoryInputSchema).min(1).max(30),
+});
+
+export const photoUploadSchema = z.object({ photoId: z.string() });
+
+export const reviewScreenplayLineInputSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('keep'), sceneId: z.string(), lineIndex: z.number().int().nonnegative() }),
+  z.object({
+    action: z.literal('rewrite'),
+    sceneId: z.string(),
+    lineIndex: z.number().int().nonnegative(),
+    text: z.string().trim().min(1).max(2_000),
+  }),
+  z.object({
+    action: z.literal('correct'),
+    sceneId: z.string(),
+    lineIndex: z.number().int().nonnegative(),
+    text: z.string().trim().min(1).max(2_000),
+  }),
+]);
 
 export const generateScreenplayInputSchema = z.object({
   directorIntent: z.string().trim().min(2).max(1_000).default('Find the pilot episode hiding inside this chronology.'),
@@ -214,6 +270,12 @@ export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
 export type ReorderMemoriesInput = z.infer<typeof reorderMemoriesInputSchema>;
 export type AnswerDirectorNoteInput = z.infer<typeof answerDirectorNoteInputSchema>;
 export type GenerateScreenplayInput = z.infer<typeof generateScreenplayInputSchema>;
+export type DirectorApproach = z.infer<typeof directorApproachSchema>;
+export type LineProvenance = z.infer<typeof lineProvenanceSchema>;
+export type AddMemoriesInput = z.infer<typeof addMemoriesInputSchema>;
+export type DraftMemoriesInput = z.infer<typeof draftMemoriesInputSchema>;
+export type MemoryDrafts = z.infer<typeof memoryDraftsSchema>;
+export type ReviewScreenplayLineInput = z.infer<typeof reviewScreenplayLineInputSchema>;
 
 const createdAt = '2026-07-14T00:00:00.000Z';
 
@@ -386,12 +448,12 @@ export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
         groundedDetails: ['The last train pulled away', 'Three reflections shook in the dark glass', 'Nobody admitted fault'],
         illustrationPrompt: 'Cinematic empty railway platform at midnight, three young adults reflected in black train windows, rain and fluorescent light, restrained violet and amber palette.',
         lines: [
-          { type: 'action', text: 'The last train slides away without urgency. Three reflections tremble across its black windows.' },
-          { type: 'dialogue', character: 'JONAH', parenthetical: null, text: 'Technically, we made it to the train.' },
-          { type: 'dialogue', character: 'MAYA', parenthetical: 'watching it leave', text: 'That is not what making it means.' },
-          { type: 'action', text: 'The departure board erases their destination. For a second, it shows only blank amber squares.' },
-          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'We have the whole night.' },
-          { type: 'action', text: 'Maya looks at both of them. The sentence lands like a threat disguised as a gift.' },
+          { type: 'action', text: 'The last train slides away without urgency. Three reflections tremble across its black windows.', provenance: 'remembered' },
+          { type: 'dialogue', character: 'JONAH', parenthetical: null, text: 'Technically, we made it to the train.', provenance: 'imagined' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: 'watching it leave', text: 'That is not what making it means.', provenance: 'imagined' },
+          { type: 'action', text: 'The departure board erases their destination. For a second, it shows only blank amber squares.', provenance: 'imagined' },
+          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'We have the whole night.', provenance: 'imagined' },
+          { type: 'action', text: 'Maya looks at both of them. The sentence lands like a threat disguised as a gift.', provenance: 'imagined' },
         ],
       },
       {
@@ -405,12 +467,12 @@ export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
         groundedDetails: ['Maya accepted a job overseas', 'Jonah photographed the empty street', 'The first bus was empty'],
         illustrationPrompt: 'Rain-dark hotel rooftop before dawn, three friends separated by negative space, camera flash, distant red aircraft lights, cinematic realism.',
         lines: [
-          { type: 'action', text: 'Maya stands at the roof’s edge. Jonah raises his camera toward the empty avenue below.' },
-          { type: 'dialogue', character: 'MAYA', parenthetical: null, text: 'I said yes to London.' },
-          { type: 'action', text: 'The shutter clicks. Nobody moves.' },
-          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'When were you going to tell us?' },
-          { type: 'dialogue', character: 'MAYA', parenthetical: 'quietly', text: 'I just did.' },
-          { type: 'action', text: 'Far below, the first bus of morning turns the corner. Every window is empty.' },
+          { type: 'action', text: 'Maya stands at the roof’s edge. Jonah raises his camera toward the empty avenue below.', provenance: 'remembered' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: null, text: 'I said yes to London.', provenance: 'imagined' },
+          { type: 'action', text: 'The shutter clicks. Nobody moves.', provenance: 'imagined' },
+          { type: 'dialogue', character: 'YOU', parenthetical: null, text: 'When were you going to tell us?', provenance: 'imagined' },
+          { type: 'dialogue', character: 'MAYA', parenthetical: 'quietly', text: 'I just did.', provenance: 'imagined' },
+          { type: 'action', text: 'Far below, the first bus of morning turns the corner. Every window is empty.', provenance: 'imagined' },
           { type: 'transition', text: 'CUT TO: THE SAME THREE FRIENDS — SEATED APART.' },
         ],
       },

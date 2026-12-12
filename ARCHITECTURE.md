@@ -2,7 +2,7 @@
 
 ## Product invariant
 
-Elsewhere has one product path: album → guided memory → ordered timeline → screenplay. The primary object is a memory album, not a conversation. The timeline is the source of truth; AI directing stays inside screenplay generation rather than appearing as a separate product mode.
+Elsewhere's path is album → remembering session → ordered timeline → screenplay → line review. The primary object is a memory album, not a conversation. The timeline is the source of truth. The remembering session asks one director question at a time; answers enrich memories or become new ones. Every screenplay line is labelled remembered or imagined, and the user's corrections flow back into the source.
 
 The target question is: “Does this feel like a living film that could only come from this person’s memories?”
 

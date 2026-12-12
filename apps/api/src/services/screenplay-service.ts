@@ -5,6 +5,7 @@ import {
   type AlbumScreenplay,
   type GenerateScreenplayInput,
   type MemoryAlbum,
+  type ReviewScreenplayLineInput,
   type ScreenplayLine,
 } from '@elsewhere/contracts';
 import { albumScreenplayAgent } from '../agents/story-agents.js';
@@ -12,6 +13,7 @@ import { runStructuredAgent } from '../agents/run-structured-agent.js';
 import { isAiEnabled } from '../config/env.js';
 import type { AlbumRepository } from '../repositories/album-repository.js';
 import { AlbumService, NarrativeStudioError } from './album-service.js';
+import { cleanModelText, evidenceFor, isSupportedByEvidence, sourceClarifications } from './provenance.js';
 
 const MAX_SCENES = 8;
 const MAX_SCENE_LINES = 40;
@@ -50,8 +52,7 @@ export class AlbumScreenplayService {
               directorIntent: input.directorIntent,
               album: { title: album.title, theme: album.theme, logline: album.logline, revision: album.revision },
               orderedMemories: [...album.memories].sort((left, right) => left.position - right.position),
-              answeredDirectorNotes: album.directorNotes
-                .filter((note) => note.status === 'answered' && note.response)
+              answeredDirectorNotes: sourceClarifications(album)
                 .map((note) => ({
                   question: note.question,
                   response: note.response,
@@ -82,8 +83,34 @@ export class AlbumScreenplayService {
         if (!sourceMemoryIds.length) {
           throw new NarrativeStudioError('The director returned a scene without supplied memory evidence. No screenplay was saved.', 502);
         }
+        // The model labels its own lines; a "remembered" line that mostly isn't in the user's words is treated as imagined.
+        const evidence = evidenceFor(album, sourceMemoryIds);
+        const checked = scene.lines
+          .map((line): ScreenplayLine => ({ ...line, text: cleanModelText(line.text) }))
+          .filter((line) => line.text.length > 0)
+          .map((line): ScreenplayLine =>
+            line.type !== 'transition' && line.provenance === 'remembered' && !isSupportedByEvidence(line.text, evidence)
+              ? { ...line, provenance: 'imagined' }
+              : line,
+          );
+        // Weak models sometimes write a scene of pure imagined dialogue. What really happened must always be on screen,
+        // so any source memory the scene does not stage is added at the start in the user's own words.
+        const unstaged = sourceMemoryIds.filter(
+          (id) =>
+            !checked.some(
+              (line) => line.type !== 'transition' && line.provenance === 'remembered' && isSupportedByEvidence(line.text, evidenceFor(album, [id])),
+            ),
+        );
+        const lines = [
+          ...unstaged.flatMap((id) => {
+            const memory = album.memories.find((item) => item.id === id);
+            return memory ? this.#rememberedLines(album, memory) : [];
+          }),
+          ...checked,
+        ].slice(0, MAX_SCENE_LINES);
         return {
           ...scene,
+          lines,
           sourceMemoryIds,
           groundedDetails: this.#groundedDetails(album, sourceMemoryIds),
           id: randomUUID(),
@@ -103,6 +130,54 @@ export class AlbumScreenplayService {
     latest.updatedAt = now;
     await this.albums.save(latest, loadedAt);
     return latest;
+  }
+
+  async reviewLine(albumId: string, input: ReviewScreenplayLineInput, expectedRevision?: number): Promise<MemoryAlbum> {
+    const album = await this.#albumService.getForUpdate(albumId, expectedRevision);
+    const loadedAt = album.updatedAt;
+    const screenplay = album.screenplay;
+    if (!screenplay) throw new NarrativeStudioError('There is no screenplay to review yet.');
+    const scene = screenplay.scenes.find((item) => item.id === input.sceneId);
+    if (!scene) throw new NarrativeStudioError('Scene not found.');
+    const line = scene.lines[input.lineIndex];
+    if (!line || line.type === 'transition') throw new NarrativeStudioError('Only action and dialogue lines can be reviewed.', 400);
+    const now = new Date().toISOString();
+
+    if (input.action === 'keep') {
+      if (line.provenance !== 'imagined') throw new NarrativeStudioError('Only an imagined line can be kept as it is.', 400);
+      line.provenance = 'kept';
+    } else if (input.action === 'rewrite') {
+      line.text = input.text;
+      line.provenance = 'rewritten';
+    } else {
+      const original = line.text;
+      line.text = input.text;
+      line.provenance = 'corrected';
+      // A correction is what really happened, so it becomes source material for every later cut.
+      album.directorNotes.push({
+        id: randomUUID(),
+        type: 'context',
+        approach: 'correction',
+        question: `What really happened instead of: “${original}”`,
+        whyItMatters: 'Corrected while reviewing the screenplay.',
+        relatedMemoryIds: scene.sourceMemoryIds,
+        observation: '',
+        priority: 5,
+        status: 'answered',
+        response: input.text,
+        becameMemoryId: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const screenplayWasCurrent = screenplay.albumRevision === album.revision;
+      album.revision += 1;
+      if (screenplayWasCurrent) screenplay.albumRevision = album.revision;
+      scene.groundedDetails = this.#groundedDetails(album, scene.sourceMemoryIds);
+    }
+
+    album.updatedAt = now;
+    await this.albums.save(album, loadedAt);
+    return album;
   }
 
   #fallback(album: MemoryAlbum): GeneratedScreenplay {
@@ -159,14 +234,9 @@ export class AlbumScreenplayService {
         ];
       })
       .filter((detail): detail is string => Boolean(detail));
-    const directorClarifications = album.directorNotes
-      .filter(
-        (note) =>
-          note.status === 'answered' &&
-          Boolean(note.response) &&
-          note.relatedMemoryIds.some((id) => memoryIds.includes(id)),
-      )
-      .map((note) => `Director clarification — ${note.question}: ${note.response}`);
+    const directorClarifications = sourceClarifications(album, memoryIds).map(
+      (note) => `Director clarification — ${note.question}: ${note.response}`,
+    );
     const includedClarifications = directorClarifications.slice(0, 3);
     return [
       ...memoryDetails.slice(0, Math.max(0, 10 - includedClarifications.length)),
@@ -174,28 +244,21 @@ export class AlbumScreenplayService {
     ];
   }
 
-  #fallbackLines(album: MemoryAlbum, memory: AlbumMemory): ScreenplayLine[] {
-    const coordinates = [memory.location, memory.timeLabel, memory.occurredOn].filter(Boolean).join(' · ');
-    const directorClarifications = album.directorNotes
-      .filter(
-        (note) =>
-          note.status === 'answered' &&
-          Boolean(note.response) &&
-          note.relatedMemoryIds.includes(memory.id),
-      )
-      .slice(0, 2)
-      .map(
-        (note): ScreenplayLine => ({
-          type: 'action',
-          text: `Additional supplied context: ${note.response}`,
-        }),
-      );
+  /** The memory's own sentences and its added details, as remembered action lines. */
+  #rememberedLines(album: MemoryAlbum, memory: AlbumMemory): ScreenplayLine[] {
+    const sentences = memory.sourceText.match(/[^.!?]+[.!?]*/g)?.map((sentence) => sentence.trim()).filter(Boolean) ?? [memory.sourceText];
+    const clarifications = sourceClarifications(album, [memory.id]).slice(0, 2);
     return [
-      { type: 'action', text: memory.sourceText },
-      ...directorClarifications,
-      { type: 'action', text: memory.rememberedImage ? `The remembered frame holds on: ${memory.rememberedImage}` : 'The cut stays with only what has been supplied.' },
-      { type: 'action', text: coordinates ? `The supplied scene coordinates are ${coordinates}.` : 'No time or location is added to the remembered event.' },
-      { type: 'action', text: memory.factualAnchors.length ? `The facts that cannot change: ${memory.factualAnchors.join('; ')}.` : 'No additional factual action is introduced.' },
+      ...sentences.map((text): ScreenplayLine => ({ type: 'action', text, provenance: 'remembered' })),
+      ...clarifications.map((note): ScreenplayLine => ({ type: 'action', text: note.response ?? '', provenance: 'remembered' })),
+    ];
+  }
+
+  // Without a model, the scene is only the user's own material, so every line is remembered.
+  #fallbackLines(album: MemoryAlbum, memory: AlbumMemory): ScreenplayLine[] {
+    return [
+      ...this.#rememberedLines(album, memory),
+      ...(memory.rememberedImage ? [{ type: 'action', text: memory.rememberedImage, provenance: 'remembered' } as const] : []),
       { type: 'transition', text: 'CUT TO:' },
     ];
   }

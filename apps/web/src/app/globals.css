@@ -132,6 +132,18 @@ select:focus-visible {
   color: #17120e;
 }
 
+.studio-button-danger {
+  border-color: rgba(253, 164, 175, 0.35);
+  background: rgba(251, 113, 133, 0.16);
+  color: #ffe4e6;
+}
+
+.studio-button-danger:hover:not(:disabled) {
+  border-color: rgba(253, 164, 175, 0.6);
+  background: rgba(251, 113, 133, 0.3);
+  color: white;
+}
+
 .studio-input {
   width: 100%;
   border: 1px solid rgba(255, 255, 255, 0.1);

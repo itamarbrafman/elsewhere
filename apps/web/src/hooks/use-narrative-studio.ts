@@ -2,25 +2,33 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AddMemoriesInput,
   AddMemoryInput,
+  AlbumSummary,
   AnswerDirectorNoteInput,
   CreateAlbumInput,
   GenerateScreenplayInput,
   MemoryAlbum,
+  ReviewScreenplayLineInput,
   UpdateMemoryInput,
 } from '@elsewhere/contracts';
 import {
+  addMemories,
   addMemory,
   answerDirectorNote,
   ApiError,
   createAlbum,
+  deleteAlbum,
   directAlbum,
   dismissDirectorNote,
+  draftMemories,
   generateScreenplay,
   getAlbum,
   listAlbums,
   reorderMemories,
+  reviewScreenplayLine,
   updateMemory,
+  uploadPhoto,
 } from '@/services/album-service';
 
 /** Every album change says which revision it was made against, so a stale view cannot overwrite newer work. */
@@ -55,6 +63,18 @@ function useConflictRecovery() {
 export function useCreateAlbum() {
   const commit = useAlbumCommit();
   return useMutation({ mutationFn: (input: CreateAlbumInput) => createAlbum(input), onSuccess: commit });
+}
+
+export function useDeleteAlbum() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (albumId: string) => deleteAlbum(albumId),
+    onSuccess: (_, albumId) => {
+      queryClient.setQueryData<AlbumSummary[]>(['albums'], (albums) => albums?.filter((album) => album.id !== albumId));
+      queryClient.removeQueries({ queryKey: ['album', albumId] });
+      void queryClient.invalidateQueries({ queryKey: ['albums'] });
+    },
+  });
 }
 
 export function useAddMemory() {
@@ -131,4 +151,33 @@ export function useGenerateScreenplay() {
     onSuccess: commit,
     onError: recover,
   });
+}
+
+export function useAddMemories() {
+  const commit = useAlbumCommit();
+  const recover = useConflictRecovery();
+  return useMutation({
+    mutationFn: ({ albumId, input, expectedRevision }: AlbumChange & { input: AddMemoriesInput }) => addMemories(albumId, input, expectedRevision),
+    onSuccess: commit,
+    onError: recover,
+  });
+}
+
+export function useReviewScreenplayLine() {
+  const commit = useAlbumCommit();
+  const recover = useConflictRecovery();
+  return useMutation({
+    mutationFn: ({ albumId, input, expectedRevision }: AlbumChange & { input: ReviewScreenplayLineInput }) =>
+      reviewScreenplayLine(albumId, input, expectedRevision),
+    onSuccess: commit,
+    onError: recover,
+  });
+}
+
+export function useDraftMemories() {
+  return useMutation({ mutationFn: (text: string) => draftMemories(text) });
+}
+
+export function useUploadPhoto() {
+  return useMutation({ mutationFn: (photo: Blob) => uploadPhoto(photo) });
 }

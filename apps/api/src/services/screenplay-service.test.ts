@@ -23,7 +23,7 @@ function scene(sourceMemoryIds: string[]) {
   };
 }
 
-function generated(scenes: ReturnType<typeof scene>[]) {
+function generated(scenes: object[]) {
   return { title: 'T', episodeTitle: 'E', logline: 'L', seriesPromise: 'S', scenes };
 }
 
@@ -78,5 +78,49 @@ describe('AlbumScreenplayService with an AI provider', () => {
     expect(album.screenplay?.scenes[0]?.groundedDetails).not.toContain('A detail invented by the model');
     expect(album.screenplay?.scenes[0]?.groundedDetails[0]).toContain('We reached the platform');
     expect(album.previousScreenplays[0]?.id).toBe(demoAlbum.screenplay?.id);
+  });
+});
+
+describe('line provenance from an AI provider', () => {
+  it('downgrades a "remembered" line that is not in the user’s words', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    const lines = [
+      { type: 'action' as const, text: 'We reached the platform as the last train pulled away.', provenance: 'remembered' as const },
+      { type: 'dialogue' as const, character: 'MAYA', parenthetical: null, text: 'I said yes to London.', provenance: 'remembered' as const },
+      { type: 'action' as const, text: 'Jonah lights a cigarette.', provenance: 'imagined' as const },
+    ];
+    runStructuredAgent.mockResolvedValueOnce(generated([{ ...scene(['memory-platform']), lines }, scene(['memory-rooftop'])]));
+
+    const album = await new AlbumScreenplayService(albums).generate(demoAlbum.id, { directorIntent: 'Keep it quiet.' });
+
+    expect(album.screenplay?.scenes[0]?.lines.map((line) => ('provenance' in line ? line.provenance : null))).toEqual([
+      'remembered',
+      'imagined',
+      'imagined',
+    ]);
+  });
+});
+
+describe('remembered events in every scene', () => {
+  it('stages the memory in the user’s words when the model wrote only imagined dialogue', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    const dialogue = (text: string) => ({ type: 'dialogue' as const, character: 'MAYA', parenthetical: null, text, provenance: 'imagined' as const });
+    runStructuredAgent.mockResolvedValueOnce(
+      generated([
+        { ...scene(['memory-platform']), lines: [dialogue('Wake up.'), dialogue('We are almost there.'), dialogue('Fine.')] },
+        { ...scene(['memory-rooftop']), lines: [{ type: 'action', text: 'At two in the morning we climb the hotel fire escape.', provenance: 'remembered' }, dialogue('Say it.')] },
+      ]),
+    );
+
+    const album = await new AlbumScreenplayService(albums).generate(demoAlbum.id, { directorIntent: 'Keep it quiet.' });
+    const [first, second] = album.screenplay!.scenes;
+
+    expect(first!.lines.slice(0, 3)).toEqual([
+      { type: 'action', text: 'We reached the platform as the last train pulled away.', provenance: 'remembered' },
+      { type: 'action', text: 'Nobody admitted whose fault it was.', provenance: 'remembered' },
+      { type: 'action', text: 'For a minute we just watched our reflections shake in the dark glass.', provenance: 'remembered' },
+    ]);
+    expect(first!.lines.slice(3).map((line) => line.text)).toEqual(['Wake up.', 'We are almost there.', 'Fine.']);
+    expect(second!.lines).toHaveLength(2);
   });
 });

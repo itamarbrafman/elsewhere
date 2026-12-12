@@ -14,11 +14,11 @@ const envSchema = z.object({
   AI_PROVIDER: z.enum(['auto', 'demo', 'openai', 'ollama', 'lmstudio']).default('auto'),
   OPENAI_API_KEY: z.string().min(1).optional(),
   OPENAI_STORY_MODEL: z.string().default('gpt-5.5'),
-  LOCAL_AI_MODEL: z.string().default('qwen3:8b'),
+  LOCAL_AI_MODEL: z.string().default('gemma4:12b'),
   LOCAL_AI_API_KEY: z.string().default('local-only'),
   OLLAMA_BASE_URL: z.url().default('http://127.0.0.1:11434/v1'),
   LM_STUDIO_BASE_URL: z.url().default('http://127.0.0.1:1234/v1'),
-  LOCAL_AI_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
+  LOCAL_AI_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   LOCAL_AI_MAX_TOKENS: z.coerce.number().int().positive().default(8_192),
   // Relative paths in .env are written from the repo root, but the API process runs from apps/api.
   ALBUM_STORE_PATH: z
