@@ -7,10 +7,18 @@ function normalize(text: string): string {
   return text.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
+const UNTITLED = 'A memory';
+
+/** A title the memory schema accepts (2 to 140 characters), whatever the model or the person's first words gave. */
+function usableTitle(title: string): string {
+  const clipped = title.trim().slice(0, 140).trim();
+  return clipped.length >= 2 ? clipped : UNTITLED;
+}
+
 function titleFrom(text: string): string {
   const words = text.trim().split(/\s+/);
   const title = words.slice(0, 5).join(' ').replace(/[.,;:!?]+$/, '');
-  return words.length > 5 ? `${title}…` : title;
+  return usableTitle(words.length > 5 ? `${title.slice(0, 138)}…` : title);
 }
 
 function clip(values: string[], max: number, length: number): string[] {
@@ -32,7 +40,7 @@ export class MemoryDraftService {
         return {
           drafts: faithful.map((memory) =>
             addMemoryInputSchema.parse({
-              title: memory.title.trim().slice(0, 140) || titleFrom(memory.excerpt),
+              title: memory.title.trim().length >= 2 ? usableTitle(memory.title) : titleFrom(memory.excerpt),
               sourceText: memory.excerpt.trim().slice(0, 8_000),
               occurredOn: memory.occurredOn?.trim() || null,
               timeLabel: memory.timeLabel?.trim().slice(0, 100) || null,

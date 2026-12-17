@@ -1,4 +1,4 @@
-import { Agent, run } from '@openai/agents';
+import { Agent, MaxTurnsExceededError, ModelBehaviorError, run } from '@openai/agents';
 import OpenAI from 'openai';
 import { z } from 'zod';
 import {
@@ -180,9 +180,26 @@ export async function runStructuredAgent<Schema extends z.ZodObject>(
     instructions: definition.instructions,
     outputType: definition.outputType,
   });
-  const result = await run(agent, input, { maxTurns: options.maxTurns ?? 3 });
-  if (!result.finalOutput) throw new AiProviderError(`${definition.name} returned no structured output.`, 502);
-  return definition.outputType.parse(result.finalOutput);
+  let finalOutput: unknown;
+  try {
+    finalOutput = (await run(agent, input, { maxTurns: options.maxTurns ?? 3 })).finalOutput;
+  } catch (error) {
+    throw openAiFailure(definition.name, error);
+  }
+  if (!finalOutput) throw new AiProviderError(`${definition.name} returned no structured output.`, 502);
+  const parsed = definition.outputType.safeParse(finalOutput);
+  if (!parsed.success) throw new AiProviderError(`${definition.name} returned output that failed its checks.`, 502);
+  return parsed.data;
+}
+
+/** Output the model got wrong is a 502, so callers with a fallback can use it; quota, network and auth failures are a 503. */
+function openAiFailure(name: string, error: unknown): AiProviderError {
+  if (error instanceof AiProviderError) return error;
+  if (error instanceof ModelBehaviorError || error instanceof MaxTurnsExceededError || error instanceof z.ZodError) {
+    return new AiProviderError(`${name} returned output that failed its checks.`, 502);
+  }
+  const detail = error instanceof Error ? error.message : String(error);
+  return new AiProviderError(`OpenAI could not generate this story stage: ${detail}`);
 }
 
 export async function getAiProviderStatus() {

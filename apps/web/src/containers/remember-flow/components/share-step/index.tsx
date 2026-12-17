@@ -119,6 +119,7 @@ export function ShareStep({
             onFocus={() => easeAura(0.4)}
             onBlur={() => easeAura(1)}
             rows={4}
+            maxLength={8_000}
             placeholder="My grandmother gave me her coat on the bakery steps…"
             className="aura-input"
           />

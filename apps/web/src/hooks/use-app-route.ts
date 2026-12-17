@@ -13,9 +13,18 @@ export type AppRoute =
 
 const VIEW_SEGMENTS: Record<StudioView, string> = { timeline: '', screenplay: 'screenplay', session: 'questions' };
 
+// A mistyped or truncated link can hold a broken escape like "%E0"; it is kept as typed instead of crashing the app.
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function parseRoute(url: string): AppRoute {
   const [pathname = '', search = ''] = url.split('?');
-  const parts = pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = pathname.split('/').filter(Boolean).map(decodeSegment);
   if (parts[0] !== 'albums') return { kind: 'share', into: null };
   const [, albumId, section, memoryId, stage] = parts;
   if (!albumId) return { kind: 'studio', albumId: null, view: 'timeline' };

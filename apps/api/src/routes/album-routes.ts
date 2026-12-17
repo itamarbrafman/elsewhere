@@ -142,7 +142,7 @@ export async function albumRoutes(app: FastifyInstance, options: { albums: Album
     '/albums/:albumId/director-notes/:noteId/answer',
     async (request, reply) => {
       const parsed = editDirectorAnswerInputSchema.safeParse(request.body);
-      if (!parsed.success) return reply.status(400).send(invalidBody('Write a little more first.', parsed.error.issues));
+      if (!parsed.success) return reply.status(400).send(invalidBody('An answer can be from 2 to 2,000 characters long.', parsed.error.issues));
       return albums.editDirectorAnswer(request.params.albumId, request.params.noteId, parsed.data, expectedRevision(request));
     },
   );

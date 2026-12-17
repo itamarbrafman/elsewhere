@@ -20,6 +20,7 @@ const { NotebookService } = await import('./notebook-service.js');
 const { MemoryDirectorService } = await import('./memory-director-service.js');
 const { StoryService } = await import('./story-service.js');
 const { InMemoryAlbumRepository } = await import('../repositories/album-repository.js');
+const { AlbumService } = await import('./album-service.js');
 
 const memoryId = 'memory-rooftop';
 const line = (text: string, certainty: 'remembered' | 'hazy' | 'imagined', spoken: { speaker: string; words: string } | null = null) => ({
@@ -164,5 +165,64 @@ describe('MemoryDirectorService follow-ups', () => {
   it('still reports a model that cannot be reached', async () => {
     runStructuredAgent.mockRejectedValueOnce(new AiProviderError('Ollama is not reachable.', 503));
     await expect(new MemoryDirectorService(new InMemoryAlbumRepository([albumWithAnswer()])).next(demoAlbum.id, memoryId)).rejects.toMatchObject({ statusCode: 503 });
+  });
+});
+
+describe('work that lands while the model is writing', () => {
+  it('a notebook rebuilt during a removal keeps the line removed', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    const removed = 'Everyone is a little out of breath, nobody says so.';
+    runStructuredAgent.mockImplementationOnce(async () => {
+      await new NotebookService(albums).remove(demoAlbum.id, memoryId, 'line-breath');
+      return { title: 'The Roof', people: ['Maya'], moments: [{ lines: [line('Two in the morning, you climb the hotel fire escape.', 'remembered'), line(removed, 'imagined')] }] };
+    });
+
+    const album = await new NotebookService(albums).build(demoAlbum.id, memoryId);
+    const notebook = album.notebooks.find((item) => item.memoryId === memoryId)!;
+    expect(notebook.moments.flatMap((moment) => moment.lines).map((item) => item.text)).not.toContain(removed);
+    expect(notebook.removedLines.map((item) => item.text)).toContain(removed);
+  });
+
+  it('the director does not add a question to a memory deleted while it was writing', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    runStructuredAgent.mockImplementationOnce(async () => {
+      await new AlbumService(albums).deleteMemory(demoAlbum.id, memoryId);
+      return { subtext: 'Being left.', lingerOn: null, approach: 'sound', question: 'What could you hear?' };
+    });
+
+    await expect(new MemoryDirectorService(albums).next(demoAlbum.id, memoryId)).rejects.toMatchObject({ statusCode: 404 });
+    const stored = (await albums.findById(demoAlbum.id))!;
+    expect(stored.directorNotes.some((note) => note.memoryId === memoryId)).toBe(false);
+    expect(stored.directorPrivate.some((entry) => entry.memoryId === memoryId)).toBe(false);
+  });
+
+  it('the director asks only once when two requests overlap', async () => {
+    const albums = new InMemoryAlbumRepository([demoAlbum]);
+    const director = new MemoryDirectorService(albums);
+    const turn = { subtext: 'Being left.', lingerOn: null, approach: 'sound', question: 'What could you hear?' };
+    runStructuredAgent.mockImplementationOnce(async () => {
+      await director.next(demoAlbum.id, memoryId);
+      return turn;
+    });
+    runStructuredAgent.mockResolvedValueOnce(turn);
+
+    await director.next(demoAlbum.id, memoryId);
+    const stored = (await albums.findById(demoAlbum.id))!;
+    expect(stored.directorNotes.filter((note) => note.memoryId === memoryId && note.status === 'open')).toHaveLength(1);
+  });
+});
+
+describe('fixing a name', () => {
+  it('renames a person whose name has letters beyond English, in every line', async () => {
+    const album = structuredClone(demoAlbum);
+    album.memories.find((memory) => memory.id === memoryId)!.people = ['Zoë', 'Jonah'];
+    const notebook = album.notebooks[0]!;
+    notebook.people = ['Zoë', 'Jonah'];
+    notebook.moments[0]!.lines[0]!.text = 'Zoë climbs the fire escape first.';
+
+    const updated = await new NotebookService(new InMemoryAlbumRepository([album])).updatePerson(album.id, memoryId, { action: 'rename', name: 'Zoë', to: 'Jonah' });
+    const renamed = updated.notebooks[0]!;
+    expect(renamed.moments[0]!.lines[0]!.text).toBe('Jonah climbs the fire escape first.');
+    expect(renamed.people).toEqual(['Jonah']);
   });
 });

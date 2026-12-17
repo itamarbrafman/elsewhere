@@ -49,8 +49,9 @@ function sessionNotes(album: MemoryAlbum, memoryId: string) {
 /** A short title from the person's first words, so sharing a memory never asks for a form. */
 function titleFrom(text: string) {
   const words = text.replace(/\s+/g, ' ').trim().split(' ');
-  const title = words.slice(0, 6).join(' ').replace(/[.,;:!?]+$/, '');
-  return words.length > 6 ? `${title}…` : title;
+  const title = words.slice(0, 6).join(' ').replace(/[.,;:!?]+$/, '').slice(0, 138).trim();
+  if (title.length < 2) return 'A memory';
+  return words.length > 6 || title.length === 138 ? `${title}…` : title;
 }
 
 export function RememberFlow({
@@ -110,6 +111,9 @@ export function RememberFlow({
 
   async function share(text: string, choice: AlbumChoiceValue | null) {
     clearErrors();
+    // Checked before any album is created, so a memory that cannot be kept never leaves an empty album behind.
+    const parsed = addMemoryInputSchema.safeParse({ title: titleFrom(text), sourceText: text });
+    if (!parsed.success) throw new Error('This memory is too long to keep in one piece. Try telling it in under 8,000 characters.');
     const scattered = albumsQuery.data?.find((summary) => summary.title === DEFAULT_ALBUM.title);
     const defaultLogline = 'A chapter waiting to reveal its dramatic shape.';
     const target =
@@ -120,8 +124,7 @@ export function RememberFlow({
           : await createAlbum.mutateAsync(
               choice ? { title: choice.title.trim(), theme: choice.title.trim(), logline: defaultLogline } : { ...DEFAULT_ALBUM, logline: defaultLogline },
             );
-    const input = addMemoryInputSchema.parse({ title: titleFrom(text), sourceText: text });
-    const updated = await addMemory.mutateAsync({ albumId: target.id, expectedRevision: target.revision, input });
+    const updated = await addMemory.mutateAsync({ albumId: target.id, expectedRevision: target.revision, input: parsed.data });
     onAlbumChosen(updated.id);
     const added = [...updated.memories].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]!;
     setKeepGoing(false);
@@ -245,7 +248,7 @@ export function RememberFlow({
           albums={shelves}
           earlier={recentQuery.data ?? []}
           pending={createAlbum.isPending || addMemory.isPending || askNext.isPending}
-          onShare={(text, choice) => void share(text, choice).catch(ignore)}
+          onShare={(text, choice) => void share(text, choice).catch((cause: Error) => setOpenError(cause))}
           onOpen={(recent) => void openMemory(recent).catch((cause: Error) => setOpenError(cause))}
         />
       ) : stage === 'story' && notebook?.story ? (

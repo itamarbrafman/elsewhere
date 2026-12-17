@@ -58,7 +58,10 @@ export class MemoryDirectorService {
 
     const turn = isAiEnabled ? await this.#askOrFallBack(album, memory, notes) : this.#fallback(memory, notes);
 
+    // While the question was being written the memory may have been deleted, or another request may have asked first.
     const latest = await this.#albumService.get(albumId);
+    if (!latest.memories.some((item) => item.id === memoryId)) throw new NarrativeStudioError('Memory not found.');
+    if (sessionNotes(latest, memoryId).some((note) => note.status === 'open')) return latest;
     const loadedAt = latest.updatedAt;
     const now = new Date().toISOString();
     latest.directorNotes.push({

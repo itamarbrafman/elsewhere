@@ -203,7 +203,12 @@ function ReviewableLine({
     );
 
   async function submit(review: LineReview) {
-    await onReview(review).catch(() => undefined);
+    try {
+      await onReview(review);
+    } catch {
+      // The error shows in the page banner; the editor stays open so the words are not lost.
+      return;
+    }
     setOpen(false);
     setEditing(null);
   }

@@ -148,6 +148,7 @@ export class NotebookService {
     const removed = previous?.removedLines.map((line) => line.text) ?? [];
     const reviewed = previous?.moments.flatMap((moment) => moment.lines).filter((line) => line.review !== null) ?? [];
     const subtext = album.directorPrivate.find((entry) => entry.memoryId === memoryId) ?? null;
+    const startedAt = new Date().toISOString();
 
     const draft = isAiEnabled
       ? await runStructuredAgent(
@@ -180,12 +181,16 @@ export class NotebookService {
         )
       : this.#fallback(album, memory);
 
+    // Generation can take minutes: lines removed or corrected meanwhile must hold, so the draft is checked against the
+    // latest notebook. It is dated from when it started, so anything remembered meanwhile still shows it as behind.
     const latest = await this.#albumService.get(albumId);
     const loadedAt = latest.updatedAt;
-    const now = new Date().toISOString();
-    const notebook = this.#check(latest, memory, draft, previous, now);
+    const latestMemory = latest.memories.find((item) => item.id === memoryId);
+    if (!latestMemory) throw new NarrativeStudioError('Memory not found.');
+    const latestPrevious = latest.notebooks.find((item) => item.memoryId === memoryId) ?? null;
+    const notebook = this.#check(latest, latestMemory, draft, latestPrevious, startedAt);
     latest.notebooks = [...latest.notebooks.filter((item) => item.memoryId !== memoryId), notebook];
-    latest.updatedAt = now;
+    latest.updatedAt = new Date().toISOString();
     await this.albums.save(latest, loadedAt);
     return latest;
   }
@@ -362,8 +367,9 @@ export class NotebookService {
     if (!notebook.people.includes(input.name)) throw new NarrativeStudioError('That person is not in this notebook.');
     const now = new Date().toISOString();
     if (input.action === 'rename') {
-      const name = new RegExp(`\\b${input.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g');
-      notebook.people = notebook.people.map((person) => (person === input.name ? input.to : person));
+      // \b only knows ASCII letters, so names like "Zoë" or Hebrew names need Unicode-aware edges.
+      const name = new RegExp(`(?<![\\p{L}\\p{N}])${input.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu');
+      notebook.people = [...new Set(notebook.people.map((person) => (person === input.name ? input.to : person)))];
       notebook.removedPeople = [...notebook.removedPeople.filter((person) => person !== input.to), input.name];
       memory.people = [...new Set(memory.people.filter((person) => person !== input.name).concat(input.to))];
       notebook.moments.forEach((moment) =>

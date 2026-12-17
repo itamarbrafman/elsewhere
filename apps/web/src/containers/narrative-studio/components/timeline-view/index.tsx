@@ -376,6 +376,7 @@ function AnswerItem({ label, source, response, onSave }: { label: string; source
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Your answer"
+            maxLength={2_000}
             className="haze-input mt-1 text-sm text-[var(--haze-ink)]"
             autoFocus
           />

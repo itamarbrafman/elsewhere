@@ -24,6 +24,7 @@ describe('app routes', () => {
     expect(parseRoute('/somewhere/else')).toEqual({ kind: 'share', into: null });
     expect(parseRoute('/albums/a1/nonsense')).toEqual({ kind: 'studio', albumId: 'a1', view: 'timeline' });
     expect(parseRoute('/albums/a1/nonsense?memory=m1')).toEqual({ kind: 'studio', albumId: 'a1', view: 'timeline', memoryId: 'm1' });
+    expect(parseRoute('/albums/a1%E0/screenplay')).toEqual({ kind: 'studio', albumId: 'a1%E0', view: 'screenplay' });
     const route: AppRoute = { kind: 'studio', albumId: 'a b/c', view: 'screenplay' };
     expect(parseRoute(formatRoute(route))).toEqual(route);
   });
