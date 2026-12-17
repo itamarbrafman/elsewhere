@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { AlbumMemory, DirectorNote, MemoryAlbum } from '@elsewhere/contracts';
 import type { z } from 'zod';
-import { memoryDirectorOutputSchema, sessionApproachSchema } from '../agents/narrative-schemas.js';
+import { memoryDirectorOutputSchema, type sessionApproachSchema } from '../agents/narrative-schemas.js';
 import { memoryDirectorAgent } from '../agents/story-agents.js';
-import { runStructuredAgent } from '../agents/run-structured-agent.js';
+import { AiProviderError, runStructuredAgent } from '../agents/run-structured-agent.js';
 import { isAiEnabled } from '../config/env.js';
 import type { AlbumRepository } from '../repositories/album-repository.js';
 import { AlbumService, NarrativeStudioError } from './album-service.js';
-import { cleanModelText, evidenceFor, unsuppliedNames } from './provenance.js';
+import { cleanModelText, evidenceFor, matchesRemoved, unsuppliedNames } from './provenance.js';
 
 type SessionApproach = z.infer<typeof sessionApproachSchema>;
 type DirectorTurn = z.infer<typeof memoryDirectorOutputSchema>;
@@ -56,7 +56,7 @@ export class MemoryDirectorService {
     const notes = sessionNotes(album, memoryId);
     if (notes.some((note) => note.status === 'open')) return album;
 
-    const turn = isAiEnabled ? await this.#ask(album, memory, notes) : this.#fallback(memory, notes);
+    const turn = isAiEnabled ? await this.#askOrFallBack(album, memory, notes) : this.#fallback(memory, notes);
 
     const latest = await this.#albumService.get(albumId);
     const loadedAt = latest.updatedAt;
@@ -87,6 +87,21 @@ export class MemoryDirectorService {
     return latest;
   }
 
+  /**
+   * A session must never stall on a malformed answer from a small model: when its output fails validation twice, the
+   * director asks the next grounded question from the bank and keeps its previous subtext. An unreachable model is still reported.
+   */
+  async #askOrFallBack(album: MemoryAlbum, memory: AlbumMemory, notes: DirectorNote[]): Promise<DirectorTurn> {
+    try {
+      return await this.#ask(album, memory, notes);
+    } catch (error) {
+      if (!(error instanceof AiProviderError) || error.statusCode !== 502) throw error;
+      const previous = album.directorPrivate.find((entry) => entry.memoryId === memory.id);
+      const fallback = this.#fallback(memory, notes);
+      return previous ? { ...fallback, subtext: previous.subtext, lingerOn: previous.lingerOn } : fallback;
+    }
+  }
+
   async #ask(album: MemoryAlbum, memory: AlbumMemory, notes: DirectorNote[]): Promise<DirectorTurn> {
     const evidence = evidenceFor(album, [memory.id]);
     // A question may only build on what the person said, so names, places and numbers they never gave are rejected and retried.
@@ -97,9 +112,9 @@ export class MemoryDirectorService {
         if (invented.length) context.addIssue({ code: 'custom', path: ['question'], message: `The question assumes details the person never gave: ${invented.join(', ')}.` });
         if (STATES_MEANING.test(turn.question)) context.addIssue({ code: 'custom', path: ['question'], message: 'Never ask or state what the memory is about or means.' });
         if (!turn.question.trim().endsWith('?')) context.addIssue({ code: 'custom', path: ['question'], message: 'Ask exactly one question ending with "?".' });
-        const used = new Set(notes.map((note) => note.approach));
-        if (used.has(turn.approach) && sessionApproachSchema.options.some((approach) => !used.has(approach))) {
-          context.addIssue({ code: 'custom', path: ['approach'], message: `"${turn.approach}" was already asked. Choose an approach not in approachesUsed.` });
+        // Following up on the last answer is good direction even under a repeated label; only a near-repeat of an earlier question is not.
+        if (matchesRemoved(turn.question, notes.map((note) => note.question))) {
+          context.addIssue({ code: 'custom', path: ['question'], message: 'This question was already asked. Ask about something new.' });
         }
       }),
     };

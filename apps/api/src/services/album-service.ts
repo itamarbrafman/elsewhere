@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import {
+  MAX_RECENT_MEMORIES,
+  isEditableAnswer,
   addMemoryInputSchema,
   memoryAlbumSchema,
   type AddMemoriesInput,
   type AddMemoryInput,
   type AnswerDirectorNoteInput,
   type CreateAlbumInput,
+  type EditDirectorAnswerInput,
   type MemoryAlbum,
+  type RecentMemory,
   type ReorderMemoriesInput,
   type UpdateMemoryInput,
 } from '@elsewhere/contracts';
@@ -60,6 +64,24 @@ export class AlbumService {
     return album;
   }
 
+  async recentMemories(): Promise<RecentMemory[]> {
+    const albums = await Promise.all((await this.albums.list()).map((summary) => this.albums.findById(summary.id)));
+    return albums
+      .filter((album): album is MemoryAlbum => album !== null)
+      .flatMap((album) =>
+        album.memories.map((memory) => ({
+          albumId: album.id,
+          albumTitle: album.title,
+          memoryId: memory.id,
+          title: memory.title,
+          createdAt: memory.createdAt,
+          hasNotebook: album.notebooks.some((notebook) => notebook.memoryId === memory.id),
+        })),
+      )
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+      .slice(0, MAX_RECENT_MEMORIES);
+  }
+
   async delete(albumId: string): Promise<void> {
     if (!(await this.albums.delete(albumId))) throw new NarrativeStudioError('Album not found.');
   }
@@ -107,6 +129,34 @@ export class AlbumService {
     return album;
   }
 
+  /**
+   * Removes a memory and everything that only existed for it: its notebook and story, the director's subtext for it,
+   * and the questions asked about it alone (or whose answer became it). Questions shared with other memories stay.
+   */
+  async deleteMemory(albumId: string, memoryId: string, expectedRevision?: number): Promise<MemoryAlbum> {
+    const album = await this.getForUpdate(albumId, expectedRevision);
+    const loadedAt = album.updatedAt;
+    if (!album.memories.some((memory) => memory.id === memoryId)) throw new NarrativeStudioError('Memory not found.');
+    album.memories = album.memories
+      .filter((memory) => memory.id !== memoryId)
+      .sort((left, right) => left.position - right.position)
+      .map((memory, position) => ({ ...memory, position }));
+    album.notebooks = album.notebooks.filter((notebook) => notebook.memoryId !== memoryId);
+    album.directorPrivate = album.directorPrivate.filter((subtext) => subtext.memoryId !== memoryId);
+    album.directorNotes = album.directorNotes
+      .filter(
+        (note) =>
+          note.memoryId !== memoryId &&
+          note.becameMemoryId !== memoryId &&
+          !(note.relatedMemoryIds.length && note.relatedMemoryIds.every((id) => id === memoryId)),
+      )
+      .map((note) => ({ ...note, relatedMemoryIds: note.relatedMemoryIds.filter((id) => id !== memoryId) }));
+    if (album.analysis) album.analysis.memoryLights = album.analysis.memoryLights.filter((lighting) => lighting.memoryId !== memoryId);
+    this.#markSourceChanged(album, new Date().toISOString());
+    await this.albums.save(album, loadedAt);
+    return album;
+  }
+
   async reorder(albumId: string, input: ReorderMemoriesInput, expectedRevision?: number): Promise<MemoryAlbum> {
     const album = await this.getForUpdate(albumId, expectedRevision);
     const loadedAt = album.updatedAt;
@@ -144,6 +194,26 @@ export class AlbumService {
       album.memories = ordered.map((item, position) => ({ ...item, position }));
       note.becameMemoryId = memory.id;
     }
+    this.#markSourceChanged(album, now);
+    await this.albums.save(album, loadedAt);
+    return album;
+  }
+
+  /**
+   * Rewords an answer already given. It is source material, so the album revision moves on and the memory's notebook
+   * shows as behind. An answer that became its own memory is changed by editing that memory instead.
+   */
+  async editDirectorAnswer(albumId: string, noteId: string, input: EditDirectorAnswerInput, expectedRevision?: number): Promise<MemoryAlbum> {
+    const album = await this.getForUpdate(albumId, expectedRevision);
+    const loadedAt = album.updatedAt;
+    const note = album.directorNotes.find((item) => item.id === noteId);
+    if (!note) throw new NarrativeStudioError('Director note not found.');
+    if (note.status !== 'answered') throw new NarrativeStudioError('Only an answered question can have its answer edited.', 400);
+    if (note.becameMemoryId) throw new NarrativeStudioError('This answer became its own memory. Edit that memory instead.', 400);
+    if (!isEditableAnswer(note)) throw new NarrativeStudioError('This correction was made in the notebook or the screenplay. Change it there instead.', 400);
+    const now = new Date().toISOString();
+    note.response = input.response;
+    note.updatedAt = now;
     this.#markSourceChanged(album, now);
     await this.albums.save(album, loadedAt);
     return album;

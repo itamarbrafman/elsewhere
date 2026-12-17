@@ -4,20 +4,24 @@ import { appendDictation, useSpeechInput } from '@/hooks/use-speech-input';
 import { photoUrl } from '@/services/album-service';
 
 export function StudioModal({ title, eyebrow, children }: { title: string; eyebrow: string; children: ReactNode }) {
-  return <div className="fixed inset-0 z-[70] overflow-y-auto bg-[#07090e]/86 p-4 backdrop-blur-xl"><section className="relative mx-auto my-8 w-full max-w-3xl rounded-[2rem] border border-white/12 bg-[#151a24] p-6 shadow-2xl md:p-9"><p className="eyebrow">{eyebrow}</p><h2 className="mb-7 mt-3 font-serif text-3xl">{title}</h2>{children}</section></div>;
+  return (
+    <div className="haze-modal" role="dialog" aria-modal="true" aria-label={title}>
+      <section className="haze-modal-panel haze-in md:p-10">
+        <p className="eyebrow text-center">{eyebrow}</p>
+        <h2 className="mb-10 mt-3 text-center font-serif text-3xl md:text-4xl">{title}</h2>
+        {children}
+      </section>
+    </div>
+  );
 }
 
 export function Field({ label, number, children }: { label: string; number?: string; children: ReactNode }) {
-  return <label className="block"><span className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.12em] text-white/38">{number ? <span className="grid size-5 place-items-center rounded-full border border-white/10 text-[0.6rem] text-amber-100/55">{number}</span> : null}{label}</span>{children}</label>;
-}
-
-export function ModeButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: ReactNode; label: string }) {
-  return <button role="tab" aria-selected={active} onClick={onClick} className={`flex items-center gap-2 rounded-full px-3 py-2 text-xs transition sm:px-4 ${active ? 'bg-white/10 text-white' : 'text-white/38 hover:text-white/70'}`}>{icon}<span className="hidden sm:inline">{label}</span></button>;
+  return <label className="block"><span className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.12em] text-[var(--haze-soft)]">{number ? <span className="font-serif text-sm italic text-[var(--haze-accent)]">{number}</span> : null}{label}</span>{children}</label>;
 }
 
 export function PhotoReference({ value }: { value: string }) {
   const isUrl = /^https?:\/\//i.test(value);
-  return isUrl ? <a href={value} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-white/38 underline decoration-white/20 underline-offset-4 hover:text-white"><ImageIcon size={13} />Photo</a> : <span className="flex items-center gap-2"><ImageIcon size={13} />{value}</span>;
+  return isUrl ? <a href={value} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[var(--haze-soft)] underline decoration-white/20 underline-offset-4 hover:text-[var(--haze-ink)]"><ImageIcon size={13} />Photo</a> : <span className="flex items-center gap-2"><ImageIcon size={13} />{value}</span>;
 }
 
 /** Appends dictated text to a field. Hidden when the browser has no speech recognition. */
@@ -39,7 +43,7 @@ export function MicButton({ value, onChange }: { value: string; onChange: (value
         {speech.listening ? <Square size={13} /> : <Mic size={14} />}
         {speech.listening ? 'Stop' : 'Speak instead'}
       </button>
-      {speech.listening ? <span className="text-xs italic text-white/40">{speech.interim || 'Listening…'}</span> : null}
+      {speech.listening ? <span className="text-xs italic text-[var(--haze-soft)]">{speech.interim || 'Listening…'}</span> : null}
       {speech.error ? <span className="text-xs text-rose-200/70">{speech.error}</span> : null}
     </div>
   );
@@ -66,5 +70,5 @@ export function PhotoPicker({ label, uploading, onPick }: { label: string; uploa
 
 export function MemoryPhoto({ photoId, className = '' }: { photoId: string; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- photos come from the local API, not Next's image optimizer
-  return <img src={photoUrl(photoId)} alt="Photo attached to this memory" className={`rounded-2xl border border-white/10 object-cover ${className}`} />;
+  return <img src={photoUrl(photoId)} alt="Photo attached to this memory" className={`rounded-2xl border border-[var(--haze-line)] object-cover ${className}`} />;
 }

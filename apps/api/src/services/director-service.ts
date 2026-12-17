@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import type { DirectorNote, MemoryAlbum, NarrativeAnalysis } from '@elsewhere/contracts';
+import { fallbackMemoryLighting, isAlbumQuestion, type DirectorNote, type MemoryAlbum, type MemoryLighting, type NarrativeAnalysis } from '@elsewhere/contracts';
 import { narrativeDirectorAgent } from '../agents/story-agents.js';
 import { runStructuredAgent } from '../agents/run-structured-agent.js';
 import { isAiEnabled } from '../config/env.js';
 import type { AlbumRepository } from '../repositories/album-repository.js';
 import { AlbumService, NarrativeStudioError } from './album-service.js';
-import { cleanModelText } from './provenance.js';
+import { cleanModelText, evidenceFor, isSupportedByEvidence } from './provenance.js';
 
 type DirectorQuestionDraft = Omit<DirectorNote, 'id' | 'status' | 'response' | 'becameMemoryId' | 'memoryId' | 'createdAt' | 'updatedAt'>;
 
@@ -72,7 +72,8 @@ export class NarrativeDirectorService {
     const loadedAt = latest.updatedAt;
     const now = new Date().toISOString();
     const validIds = new Set(latest.memories.map((memory) => memory.id));
-    const preservedNotes = latest.directorNotes.filter((note) => note.status !== 'open');
+    // A new reading replaces the album's unanswered questions, never a question waiting in a memory's remembering session.
+    const preservedNotes = latest.directorNotes.filter((note) => note.status !== 'open' || !isAlbumQuestion(note));
     latest.analysis = {
       ...generated.analysis,
       basedOnRevision: album.revision,
@@ -88,6 +89,7 @@ export class NarrativeDirectorService {
         ...thread,
         memoryIds: thread.memoryIds.filter((id) => validIds.has(id)),
       })),
+      memoryLights: this.#checkedLights(latest, generated.analysis.memoryLights),
     };
     latest.directorNotes = [
       ...preservedNotes,
@@ -112,6 +114,21 @@ export class NarrativeDirectorService {
     latest.updatedAt = now;
     await this.albums.save(latest, loadedAt);
     return latest;
+  }
+
+  /**
+   * One light per memory. The model picks the light; a subtitle is kept only when the person's own words for that
+   * memory back it, otherwise the subtitle falls back to a detail they supplied.
+   */
+  #checkedLights(album: MemoryAlbum, generated: MemoryLighting[]): MemoryLighting[] {
+    return album.memories.map((memory) => {
+      const fallback = fallbackMemoryLighting(memory);
+      const proposed = generated.find((lighting) => lighting.memoryId === memory.id);
+      if (!proposed) return fallback;
+      const subtitle = cleanModelText(proposed.subtitle);
+      const backed = subtitle.length > 0 && subtitle.split(/\s+/u).length <= 9 && isSupportedByEvidence(subtitle, evidenceFor(album, [memory.id]));
+      return { memoryId: memory.id, light: proposed.light, subtitle: backed ? subtitle : fallback.subtitle };
+    });
   }
 
   #fallback(album: MemoryAlbum): {
@@ -169,6 +186,7 @@ export class NarrativeDirectorService {
           memoryIds: ordered.filter((memory) => memory.people.includes(name)).map((memory) => memory.id),
         })),
         directorStatement: 'Stay close to the remembered image. Let framing, sequence, and silence create feeling; do not improve the facts.',
+        memoryLights: ordered.map((memory) => fallbackMemoryLighting(memory)),
       },
       notes: this.#fallbackQuestions(album, ordered),
     };

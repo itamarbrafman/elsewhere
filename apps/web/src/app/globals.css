@@ -209,11 +209,13 @@ select:focus-visible {
 
 /* The remembering flow: warm paper by day, dusk by night, with grain and light leaks at the edges. */
 .haze {
-  --haze-bg: #f4eee4;
+  --haze-bg: #f6f2eb;
   --haze-ink: #2c2621;
   --haze-soft: #6e645a;
   --haze-accent: #a8693a;
   --haze-line: rgba(44, 38, 33, 0.12);
+  --haze-card: rgba(255, 255, 255, 0.42);
+  --haze-paper: rgba(255, 253, 249, 0.72);
   position: relative;
   min-height: 100vh;
   overflow-x: hidden;
@@ -224,11 +226,13 @@ select:focus-visible {
 
 @media (prefers-color-scheme: dark) {
   .haze {
-    --haze-bg: #1f1b22;
+    --haze-bg: #25212a;
     --haze-ink: #efe5d6;
     --haze-soft: #b9ab9b;
     --haze-accent: #e2a971;
     --haze-line: rgba(239, 229, 214, 0.14);
+    --haze-card: rgba(255, 255, 255, 0.04);
+    --haze-paper: rgba(255, 255, 255, 0.05);
     color-scheme: dark;
   }
 }
@@ -243,6 +247,7 @@ select:focus-visible {
 }
 
 .haze::before {
+  opacity: 0.6;
   background:
     radial-gradient(ellipse 38rem 26rem at -6% -8%, rgba(255, 170, 92, 0.22), transparent 70%),
     radial-gradient(ellipse 30rem 34rem at 108% 30%, rgba(255, 120, 96, 0.13), transparent 70%),
@@ -250,14 +255,14 @@ select:focus-visible {
 }
 
 .haze::after {
-  opacity: 0.07;
+  opacity: 0.035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   mix-blend-mode: multiply;
 }
 
 @media (prefers-color-scheme: dark) {
   .haze::after {
-    opacity: 0.09;
+    opacity: 0.05;
     mix-blend-mode: screen;
   }
 }
@@ -265,6 +270,10 @@ select:focus-visible {
 .haze > * {
   position: relative;
   z-index: 1;
+}
+
+.haze > header {
+  z-index: 20;
 }
 
 .haze ::selection {
@@ -278,12 +287,47 @@ select:focus-visible {
   outline-color: var(--haze-accent);
 }
 
+/* The logo: the word fades away to the right while a warm glow gathers behind its end. */
 .haze-wordmark {
-  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  --wordmark-glow: rgba(246, 176, 110, 0.8);
+  --wordmark-glow-edge: rgba(246, 198, 148, 0.32);
+  position: relative;
+  isolation: isolate;
+  padding: 0.3em 0.6em;
+  margin-left: -0.6em;
+  font-family: Georgia, "Iowan Old Style", serif;
   font-size: 1.05rem;
   font-style: italic;
-  letter-spacing: 0.04em;
-  color: var(--haze-soft);
+  line-height: 1;
+  color: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--haze-ink) 0%,
+    color-mix(in srgb, var(--haze-ink) 85%, transparent) 20%,
+    color-mix(in srgb, var(--haze-ink) 62%, transparent) 40%,
+    color-mix(in srgb, var(--haze-ink) 38%, transparent) 60%,
+    color-mix(in srgb, var(--haze-ink) 18%, transparent) 80%,
+    color-mix(in srgb, var(--haze-ink) 7%, transparent) 100%
+  ) content-box no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.haze-wordmark::before {
+  position: absolute;
+  inset: -0.4em -0.9em;
+  z-index: -1;
+  content: "";
+  background: radial-gradient(closest-side, var(--wordmark-glow), var(--wordmark-glow-edge) 60%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.2) 25%, rgba(0, 0, 0, 0.34) 50%, rgba(0, 0, 0, 0.6) 75%, #000);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.2) 25%, rgba(0, 0, 0, 0.34) 50%, rgba(0, 0, 0, 0.6) 75%, #000);
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze-wordmark {
+    --wordmark-glow: rgba(240, 160, 92, 0.72);
+    --wordmark-glow-edge: rgba(232, 150, 84, 0.28);
+  }
 }
 
 .haze-icon {
@@ -313,6 +357,37 @@ select:focus-visible {
   background: var(--haze-bg);
   padding: 0.5rem;
   box-shadow: 0 24px 60px rgba(30, 20, 10, 0.14);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 350ms ease, visibility 0s linear 350ms;
+}
+
+.haze-menu[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 450ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .haze-menu {
+    filter: blur(3px);
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top right;
+    transition:
+      opacity 350ms ease,
+      filter 350ms ease,
+      transform 400ms cubic-bezier(0.2, 0.6, 0.2, 1),
+      visibility 0s linear 400ms;
+  }
+
+  .haze-menu[data-open="true"] {
+    filter: none;
+    transform: none;
+    transition:
+      opacity 450ms ease,
+      filter 450ms ease,
+      transform 500ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  }
 }
 
 .haze-menu button {
@@ -369,11 +444,16 @@ select:focus-visible {
   padding: 0.35rem 0.9rem;
   font-size: 0.8rem;
   color: var(--haze-ink);
-  transition: border-color 500ms ease, background 500ms ease;
+  transition: border-color 500ms ease, background 500ms ease, color 500ms ease;
 }
 
 .haze-chip:hover:not(:disabled) {
   border-color: var(--haze-soft);
+}
+
+.haze-chip[aria-pressed="true"] {
+  border-color: var(--haze-ink);
+  color: var(--haze-ink);
 }
 
 .haze-chip-quiet {
@@ -438,6 +518,824 @@ select:focus-visible {
   font-size: 0.85rem;
 }
 
+/* The memory box radiates like an aura: a soft core of light, warm and blue bands around it, and rings of light
+   that slowly pulse outward. While the person writes it eases down (slower and fainter) without going out. */
+.memory-aura {
+  --aura-core: rgba(255, 253, 248, 0.95);
+  --aura-warm: rgba(255, 192, 138, 0.5);
+  --aura-blue: rgba(168, 204, 246, 0.42);
+  --aura-ring: rgba(255, 176, 116, 0.55);
+  --aura-ring-glow: rgba(255, 196, 150, 0.45);
+  position: relative;
+  padding: 3rem 2.8rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  .memory-aura {
+    --aura-core: rgba(232, 226, 255, 0.26);
+    --aura-warm: rgba(238, 148, 94, 0.3);
+    --aura-blue: rgba(118, 158, 232, 0.26);
+    --aura-ring: rgba(255, 184, 136, 0.42);
+    --aura-ring-glow: rgba(240, 160, 110, 0.3);
+  }
+}
+
+.aura-field {
+  position: absolute;
+  inset: -22% -8%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.aura-core {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    var(--aura-core) 0%,
+    var(--aura-core) 22%,
+    var(--aura-warm) 46%,
+    var(--aura-blue) 64%,
+    transparent 78%
+  );
+  filter: blur(16px);
+  transition: opacity 1.6s ease;
+  opacity: 0.85;
+}
+
+.memory-aura:focus-within .aura-core {
+  opacity: 0.6;
+}
+
+.aura-rings {
+  position: absolute;
+  inset: 0;
+  transition: opacity 1.6s ease;
+}
+
+.memory-aura:focus-within .aura-rings {
+  opacity: 0.35;
+}
+
+.aura-ring {
+  position: absolute;
+  inset: 18% 10%;
+  border: 1.5px solid var(--aura-ring);
+  border-radius: 50%;
+  box-shadow:
+    0 0 22px 2px var(--aura-ring-glow),
+    inset 0 0 22px 2px var(--aura-ring-glow);
+  filter: blur(1.5px);
+  opacity: 0;
+}
+
+/* A dreamy sky on the page where a memory is first shared: soft blues above, a low orange light near the horizon
+   behind the aura, and a slow drifting haze. Decorative only, behind the content. */
+.dream-sky {
+  --sky-top: rgba(176, 206, 240, 0.55);
+  --sky-mid: rgba(214, 228, 246, 0.35);
+  --sky-horizon: rgba(255, 190, 140, 0.4);
+  --sun: rgba(255, 168, 104, 0.38);
+  --sun-core: rgba(255, 222, 186, 0.55);
+  --haze-blue: rgba(160, 196, 240, 0.35);
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--sky-top) 0%, var(--sky-mid) 45%, var(--sky-horizon) 100%);
+  pointer-events: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .dream-sky {
+    --sky-top: rgba(28, 40, 74, 0.75);
+    --sky-mid: rgba(52, 66, 112, 0.42);
+    --sky-horizon: rgba(206, 116, 72, 0.3);
+    --sun: rgba(236, 132, 76, 0.26);
+    --sun-core: rgba(255, 196, 150, 0.2);
+    --haze-blue: rgba(110, 146, 214, 0.22);
+  }
+}
+
+.dream-sun {
+  position: absolute;
+  top: 34%;
+  left: 50%;
+  width: min(90vw, 52rem);
+  aspect-ratio: 1.5;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 50% 60%, var(--sun-core) 0%, transparent 38%),
+    radial-gradient(ellipse at 50% 60%, var(--sun) 0%, transparent 68%);
+  filter: blur(36px);
+  transform: translateX(-50%);
+}
+
+.dream-haze {
+  position: absolute;
+  top: 6%;
+  left: -20%;
+  width: 140%;
+  height: 46%;
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 25% 50%, var(--haze-blue) 0%, transparent 55%),
+    radial-gradient(ellipse at 75% 40%, var(--haze-blue) 0%, transparent 50%);
+  filter: blur(40px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dream-sun {
+    animation: dream-sun 16s ease-in-out infinite;
+  }
+
+  .dream-haze {
+    animation: dream-haze 40s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes dream-sun {
+  50% {
+    opacity: 0.75;
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+
+@keyframes dream-haze {
+  to {
+    transform: translateX(10%);
+  }
+}
+
+.aura-input {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  resize: none;
+  border: none;
+  background: transparent;
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 1.2rem;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--haze-ink);
+  outline: none;
+}
+
+.aura-input::placeholder {
+  color: var(--haze-soft);
+  opacity: 0.75;
+}
+
+.haze .aura-input:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aura-core {
+    animation: aura-breathe 7s ease-in-out infinite;
+  }
+
+  .aura-ring {
+    animation: aura-radiate 9s ease-out infinite;
+  }
+
+  .aura-ring-2 {
+    animation-delay: -3s;
+  }
+
+  .aura-ring-3 {
+    animation-delay: -6s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-ring {
+    opacity: 0.35;
+    transform: scale(1.1);
+  }
+
+  .aura-ring-2,
+  .aura-ring-3 {
+    display: none;
+  }
+}
+
+@keyframes aura-breathe {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes aura-radiate {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+
+  20% {
+    opacity: 0.7;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+/* The older studio views (albums, timeline, screenplay, album questions, dialogs) inside the haze: the same quiet
+   buttons, borderless inputs, soft cards and slow transitions as the remembering flow. */
+.haze .eyebrow {
+  color: var(--haze-soft);
+  letter-spacing: 0.2em;
+  font-weight: 500;
+}
+
+.haze .studio-button {
+  border-color: var(--haze-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--haze-ink);
+  font-size: 0.8rem;
+  font-weight: 450;
+  transition: border-color 600ms ease, background 600ms ease, color 600ms ease;
+}
+
+.haze .studio-button:hover:not(:disabled) {
+  border-color: var(--haze-soft);
+  background: var(--haze-card);
+  color: var(--haze-ink);
+}
+
+.haze .studio-button-gold,
+.haze .studio-button-light {
+  border-color: var(--haze-ink);
+  padding: 0.75rem 1.4rem;
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 0.98rem;
+}
+
+.haze .studio-button-gold:hover:not(:disabled),
+.haze .studio-button-light:hover:not(:disabled) {
+  background: var(--haze-ink);
+  color: var(--haze-bg);
+}
+
+.haze .studio-button-danger {
+  border-color: rgba(180, 70, 60, 0.45);
+  color: #b4463c;
+}
+
+.haze .studio-button-danger:hover:not(:disabled) {
+  border-color: #b4463c;
+  background: rgba(180, 70, 60, 0.08);
+  color: #b4463c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze .studio-button-danger,
+  .haze .studio-button-danger:hover:not(:disabled) {
+    color: #f0a59b;
+  }
+}
+
+.haze .studio-input {
+  border: none;
+  border-bottom: 1px solid var(--haze-line);
+  border-radius: 0;
+  background: transparent;
+  padding: 0.6rem 0.1rem;
+  color: var(--haze-ink);
+}
+
+.haze .studio-input:focus {
+  border-color: var(--haze-accent);
+  background: transparent;
+}
+
+.haze .studio-input::placeholder {
+  color: var(--haze-soft);
+  opacity: 0.6;
+}
+
+.haze select.studio-input {
+  border: 1px solid var(--haze-line);
+  border-radius: 999px;
+  padding: 0.4rem 0.9rem;
+}
+
+.haze .icon-button {
+  border-color: var(--haze-line);
+  background: transparent;
+  color: var(--haze-soft);
+}
+
+.haze .icon-button:hover:not(:disabled) {
+  border-color: var(--haze-soft);
+  color: var(--haze-ink);
+}
+
+.haze .memory-card {
+  box-shadow: none;
+}
+
+.haze-card {
+  border: 1px solid var(--haze-line);
+  border-radius: 1.75rem;
+  background: var(--haze-card);
+  backdrop-filter: blur(6px);
+}
+
+.haze-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow-y: auto;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--haze-bg) 70%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.haze-modal-panel {
+  position: relative;
+  margin: 2rem auto;
+  width: 100%;
+  max-width: 48rem;
+  border: 1px solid var(--haze-line);
+  border-radius: 2rem;
+  background: var(--haze-bg);
+  padding: 2rem;
+  box-shadow: 0 30px 80px -30px rgba(40, 30, 20, 0.25);
+}
+
+/* The albums pages sit under the same dusk sky as the landing page, with a lower, quieter sun so long pages stay
+   readable. Cards are frosted glass over the sky, edged in pale blue and lit warm from below. */
+.dream-sky-calm .dream-sun {
+  top: 52%;
+  opacity: 0.8;
+}
+
+.haze-studio {
+  --haze-card: rgba(255, 255, 255, 0.46);
+  --haze-paper: rgba(255, 254, 251, 0.7);
+  --haze-line: rgba(70, 86, 130, 0.14);
+  --glass-edge: rgba(255, 255, 255, 0.7);
+  --glass-glow: rgba(240, 150, 90, 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze-studio {
+    --haze-card: rgba(34, 42, 74, 0.42);
+    --haze-paper: rgba(30, 37, 66, 0.62);
+    --haze-line: rgba(196, 210, 255, 0.12);
+    --glass-edge: rgba(214, 224, 255, 0.08);
+    --glass-glow: rgba(236, 132, 76, 0.18);
+  }
+}
+
+/* Cards have no edges or fill: their content sits straight on the sky. */
+.haze-studio :is(.haze-card, .memory-card, article, section[class*="rounded-[2rem]"], details[class*="rounded-[2rem]"]),
+.haze-studio :is([class*="rounded-2xl"], [class*="rounded-3xl"], [class*="rounded-md"])[class*="bg-[var(--haze-card)]"] {
+  border-color: transparent;
+  background: transparent;
+}
+
+.haze-studio .haze-modal {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--haze-bg) 72%, transparent),
+    color-mix(in srgb, var(--haze-bg) 58%, transparent)
+  );
+  backdrop-filter: blur(28px) saturate(1.1);
+}
+
+/* A dialog is a hush over the dusk, not a card: the page blurs away and the form sits straight on the sky. */
+.haze-studio .haze-modal-panel {
+  max-width: 40rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Type on the albums pages is lit from within: serif throughout, every line carrying a faint warm halo, labels in
+   small caps instead of spaced capitals, and buttons as pools of light rather than outlined pills. The screenplay's
+   own monospace format is left alone. */
+.haze-studio {
+  --text-glow: 0 0 10px rgba(255, 196, 146, 0.45);
+  --title-glow: 0 0 22px rgba(255, 186, 128, 0.6), 0 0 4px rgba(255, 228, 200, 0.5);
+  --underglow: rgba(232, 128, 96, 0.42);
+  --underglow-strong: rgba(232, 128, 96, 0.68);
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  text-shadow: var(--text-glow);
+}
+
+@media (prefers-color-scheme: dark) {
+  .haze-studio {
+    --text-glow: 0 0 12px rgba(246, 192, 138, 0.22);
+    --title-glow: 0 0 22px rgba(246, 192, 138, 0.45), 0 0 4px rgba(255, 240, 220, 0.35);
+    --underglow: rgba(250, 176, 150, 0.55);
+    --underglow-strong: rgba(252, 186, 158, 0.85);
+  }
+}
+
+.haze-studio :is(h1, h2, h3) {
+  text-shadow: var(--title-glow);
+}
+
+.haze-studio :is(.eyebrow, [class*="uppercase"]):not(:where(.font-mono, .font-mono *)) {
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 0.85rem;
+  font-weight: 400;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+
+/* Buttons rest on a thin bar of peach light just under their words, like dawn along a horizon; it brightens and
+   widens on hover. Pale and pink-tinged, it stays apart from the logo's deeper orange glow, which is the logo's own. */
+.haze.haze-studio :is(.studio-button, .haze-button, .haze-chip, .icon-button) {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: transparent;
+  transition: color 700ms ease, opacity 700ms ease;
+}
+
+.haze.haze-studio :is(.studio-button, .haze-button, .haze-chip, .icon-button)::before {
+  position: absolute;
+  right: 8%;
+  bottom: -2px;
+  left: 8%;
+  z-index: -1;
+  height: 12px;
+  content: "";
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--underglow), transparent);
+  filter: blur(3px);
+  transition: left 600ms ease, right 600ms ease, background 600ms ease;
+}
+
+.haze.haze-studio :is(.studio-button, .haze-button, .haze-chip, .icon-button):hover:not(:disabled),
+.haze.haze-studio .haze-chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--haze-ink);
+}
+
+.haze.haze-studio :is(.studio-button, .haze-button, .haze-chip, .icon-button):hover:not(:disabled)::before,
+.haze.haze-studio .haze-chip[aria-pressed="true"]::before {
+  right: 2%;
+  left: 2%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, var(--underglow-strong), transparent);
+}
+
+.haze.haze-studio .haze-chip {
+  color: var(--haze-soft);
+}
+
+.haze.haze-studio .haze-chip[aria-pressed="true"] {
+  text-shadow: var(--title-glow);
+}
+
+.haze.haze-studio .haze-chip-quiet::before {
+  content: none;
+}
+
+.haze.haze-studio .studio-button-danger::before,
+.haze.haze-studio .studio-button-danger:hover:not(:disabled)::before {
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(220, 96, 84, 0.45), transparent);
+}
+
+/* Deleting an album is out of sight until the current album is hovered or focused: then a small trash can fades in
+   beneath its name. It sits outside the flow so nothing shifts when it appears. */
+/* Every page section stacks at the same level and later ones paint on top, so the shelf sits above the timeline:
+   on one row of albums the trash can hangs below the shelf, over the timeline's top padding. */
+.haze > .album-shelf {
+  z-index: 2;
+}
+
+.album-current {
+  position: relative;
+  display: inline-flex;
+}
+
+/* It starts flush with the bottom of the album name (the padding makes the visual gap), so the pointer never crosses
+   empty space on the way down and the hover holds. */
+.album-trash {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  padding-top: 0.2rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--haze-soft);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% -0.2rem;
+  transition: opacity 400ms ease, translate 400ms ease, color 400ms ease;
+}
+
+.album-current:hover .album-trash,
+.album-current:focus-within .album-trash {
+  opacity: 1;
+  pointer-events: auto;
+  translate: -50% 0;
+}
+
+.memory-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--haze-soft);
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.album-trash:hover,
+.memory-delete:hover,
+.memory-delete:focus-visible {
+  color: #b4463c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .album-trash:hover,
+  .memory-delete:hover,
+  .memory-delete:focus-visible {
+    color: #f0a59b;
+  }
+}
+
+/* The album's name at dawn (SunriseTitle): a low sun peeks up just past the end of the name and its light crosses
+   the letters right to left, a band of rose running ahead of the gold before they settle into morning colour. The
+   gradient is wider than the word and slides across it; the glow is kept faint so it never haloes the letters. */
+.sunrise-title {
+  --night: rgba(44, 38, 33, 0.32);
+  --rose: #c4566a;
+  --blush: #cf7c4c;
+  --morning: #8a3f22;
+  --gold: #a8582a;
+  --sun-core: rgba(255, 190, 120, 0.5);
+  --sun-edge: rgba(240, 130, 90, 0.2);
+  --title-glow: rgba(255, 190, 140, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sunrise-title {
+    --night: rgba(239, 229, 214, 0.4);
+    --rose: #f29aa6;
+    --blush: #fbd2a0;
+    --morning: #fff0d8;
+    --gold: #ffc98e;
+    --sun-core: rgba(255, 226, 170, 0.45);
+    --sun-edge: rgba(242, 130, 130, 0.18);
+    --title-glow: rgba(242, 154, 166, 0.18);
+  }
+}
+
+.sunrise-line {
+  position: relative;
+  isolation: isolate;
+  display: inline-block;
+  color: transparent;
+  text-shadow: none;
+  background: linear-gradient(
+      90deg,
+      var(--night) 0%,
+      var(--night) 34%,
+      var(--rose) 44%,
+      var(--blush) 56%,
+      var(--morning) 70%,
+      var(--gold) 100%
+    )
+    100% 0 / 260% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 10px var(--title-glow));
+}
+
+.sunrise-line::before {
+  position: absolute;
+  right: -0.5em;
+  bottom: 0.15em;
+  z-index: -1;
+  width: 2.4em;
+  height: 1.4em;
+  content: "";
+  background: radial-gradient(ellipse 50% 50% at 50% 100%, var(--sun-core), var(--sun-edge) 45%, transparent 80%);
+  filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sunrise-line {
+    animation: dawn-crosses 5s ease-out both;
+  }
+
+  .sunrise-line::before {
+    animation: sun-peeks 5s ease-out both;
+  }
+}
+
+@keyframes dawn-crosses {
+  from {
+    background-position: 0 0;
+  }
+}
+
+@keyframes sun-peeks {
+  from {
+    opacity: 0;
+    transform: translateY(60%);
+  }
+}
+
+/* The light the director sees each memory in (memoryLightSchema). Deeper by day so it reads on the pale sky. */
+[data-light] {
+  --light: #a8693a;
+}
+[data-light="dawn"] { --light: #d4715c; }
+[data-light="amber"] { --light: #c27f1e; }
+[data-light="gold"] { --light: #a8861a; }
+[data-light="rose"] { --light: #c2507e; }
+[data-light="dusk"] { --light: #6d5cc4; }
+[data-light="sea"] { --light: #2b87ad; }
+[data-light="moss"] { --light: #548f45; }
+[data-light="silver"] { --light: #6f7a8e; }
+
+@media (prefers-color-scheme: dark) {
+  [data-light="dawn"] { --light: #f7b2a0; }
+  [data-light="amber"] { --light: #f2b25c; }
+  [data-light="gold"] { --light: #f3d27a; }
+  [data-light="rose"] { --light: #ef8fb0; }
+  [data-light="dusk"] { --light: #b3a6f5; }
+  [data-light="sea"] { --light: #86cbe6; }
+  [data-light="moss"] { --light: #a9d69a; }
+  [data-light="silver"] { --light: #dde2ec; }
+}
+
+/* The album's memories as a historical timeline: one line across, a point per memory with its date above and title
+   below. Scrolls sideways when there are more memories than fit. */
+.memory-timeline {
+  overflow-x: auto;
+  padding: 0.5rem 0 1.25rem;
+  scrollbar-width: thin;
+}
+
+.memory-timeline-line {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(9.5rem, 1fr);
+  grid-auto-flow: column;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-timeline-line::before {
+  position: absolute;
+  top: 2.05rem;
+  right: 0;
+  left: 0;
+  height: 1px;
+  content: "";
+  background: linear-gradient(90deg, transparent, var(--haze-soft) 8%, var(--haze-soft) 92%, transparent);
+  opacity: 0.45;
+}
+
+.memory-stop {
+  display: flex;
+  justify-content: center;
+  transition: opacity 400ms ease;
+}
+
+.memory-stop[data-dragging="true"] {
+  opacity: 0.4;
+}
+
+.memory-stop-button {
+  display: flex;
+  max-width: 11rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.5rem;
+  text-align: center;
+  cursor: grab;
+}
+
+.memory-stop-date {
+  min-height: 1rem;
+  font-size: 0.72rem;
+  color: var(--haze-soft);
+  white-space: nowrap;
+}
+
+.memory-stop-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid var(--haze-soft);
+  border-radius: 999px;
+  background: var(--haze-bg);
+  transition: background 500ms ease, border-color 500ms ease, box-shadow 500ms ease, scale 500ms ease;
+}
+
+.memory-stop-title {
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 1.05rem;
+  line-height: 1.3;
+  color: var(--haze-ink);
+  transition: color 500ms ease, text-shadow 500ms ease;
+}
+
+.memory-stop-subtitle {
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-size: 0.82rem;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--light);
+  opacity: 0;
+  translate: 0 -0.25rem;
+  transition: opacity 500ms ease, translate 500ms ease;
+}
+
+.memory-stop-button:is(:hover, :focus-visible) .memory-stop-dot,
+.memory-stop[data-open="true"] .memory-stop-dot {
+  border-color: var(--light);
+  background: var(--light);
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--light) 60%, transparent);
+  scale: 1.35;
+}
+
+.memory-stop-button:is(:hover, :focus-visible) .memory-stop-title,
+.memory-stop[data-open="true"] .memory-stop-title {
+  color: var(--light);
+  text-shadow: 0 0 16px color-mix(in srgb, var(--light) 55%, transparent);
+}
+
+.memory-stop-button:is(:hover, :focus-visible) .memory-stop-subtitle,
+.memory-stop[data-open="true"] .memory-stop-subtitle {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.haze .memory-stop-button:focus-visible {
+  outline: none;
+}
+
+/* The opened memory carries its light: the title glows in it and a soft line of it runs along the top. */
+.memory-detail {
+  position: relative;
+  padding-top: 2rem;
+}
+
+.memory-detail::before {
+  position: absolute;
+  top: 0;
+  left: 15%;
+  right: 15%;
+  height: 1px;
+  content: "";
+  background: linear-gradient(90deg, transparent, var(--light), transparent);
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--light) 50%, transparent);
+}
+
+.haze-studio .memory-detail-title {
+  color: var(--light);
+  text-shadow: 0 0 22px color-mix(in srgb, var(--light) 45%, transparent);
+}
+
+/* Screenplay lines use the notebook's clarity language. */
+.sp-line {
+  border-radius: 0.3rem;
+  transition: opacity 1.2s ease, filter 1.2s ease;
+}
+
+.sp-imagined {
+  font-style: italic;
+  opacity: 0.68;
+}
+
+.sp-kept {
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.sp-yours {
+  color: var(--haze-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sp-imagined {
+    animation: nb-drift 11s ease-in-out infinite alternate;
+  }
+}
+
 /* Notebook lines. Certainty is shown as clarity, never as a badge; blur stays light enough to read. */
 .nb-line {
   display: block;
@@ -475,6 +1373,7 @@ select:focus-visible {
 }
 
 .haze .studio-button {
+  font-weight: 450;
   border-color: var(--haze-line);
   background: transparent;
   color: var(--haze-soft);
@@ -490,7 +1389,48 @@ select:focus-visible {
   outline: none;
 }
 
+/* Grid rows animate to the content's real height, so opening and closing glide instead of jumping. */
+.haze-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.haze-collapse > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.haze-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .haze-collapse {
+    filter: blur(3px);
+    transform: translateY(-4px);
+    transition:
+      grid-template-rows 700ms cubic-bezier(0.2, 0.6, 0.2, 1),
+      opacity 550ms ease,
+      filter 550ms ease,
+      transform 700ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  }
+
+  .haze-collapse[data-open="true"] {
+    filter: none;
+    transform: none;
+    transition:
+      grid-template-rows 700ms cubic-bezier(0.2, 0.6, 0.2, 1),
+      opacity 700ms ease 120ms,
+      filter 700ms ease 120ms,
+      transform 700ms cubic-bezier(0.2, 0.6, 0.2, 1);
+  }
+
+  .haze-swap {
+    animation: haze-swap 700ms cubic-bezier(0.2, 0.6, 0.2, 1) both;
+  }
+
   .haze-in {
     animation: haze-in 1.6s cubic-bezier(0.2, 0.6, 0.2, 1) both;
   }
@@ -513,6 +1453,10 @@ select:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .haze-collapse {
+    transition: opacity 300ms ease;
+  }
+
   .haze-in {
     animation: haze-fade 400ms ease both;
   }
@@ -523,6 +1467,13 @@ select:focus-visible {
 
   .nb-line {
     transition: opacity 300ms ease;
+  }
+}
+
+@keyframes haze-swap {
+  from {
+    filter: blur(3px);
+    opacity: 0;
   }
 }
 
@@ -577,4 +1528,131 @@ select:focus-visible {
   75% {
     background-position: -20px -30px;
   }
+}
+
+/* Inputs on the dusk pages have no ruled line or resize grip: the words rest on a faint horizon of peach light that
+   fades out at both ends and brightens while typing, and the field grows with what is written. */
+.haze-studio .haze-input {
+  resize: none;
+  field-sizing: content;
+  min-height: 2.6rem;
+  border-bottom-color: transparent;
+  background: linear-gradient(90deg, transparent, var(--underglow) 30%, var(--underglow) 70%, transparent) bottom / 100% 1px no-repeat;
+  transition: background-size 700ms ease;
+}
+
+.haze-studio .haze-input:focus {
+  border-bottom-color: transparent;
+  background-image: linear-gradient(90deg, transparent, var(--underglow-strong) 25%, var(--underglow-strong) 75%, transparent);
+  background-size: 100% 2px;
+}
+
+.haze-studio textarea.haze-input {
+  min-height: 3.4rem;
+}
+
+/* The way back from a memory's session, notebook or story: a quiet trail under the header, links lit like the
+   timeline's titles on hover, the page you are on in italic. */
+.haze-breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.15rem 0.6rem;
+  padding: 0 1.25rem;
+  font-size: 0.85rem;
+  color: var(--haze-soft);
+}
+
+.haze-breadcrumbs li {
+  min-width: 0;
+}
+
+.haze-breadcrumbs :is(button, span) {
+  display: block;
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.haze-breadcrumbs button {
+  cursor: pointer;
+  transition: color 500ms ease;
+}
+
+.haze-breadcrumbs button:hover,
+.haze-breadcrumbs button:focus-visible {
+  color: var(--haze-ink);
+}
+
+.haze-breadcrumbs [aria-current="page"] {
+  font-style: italic;
+  color: var(--haze-ink);
+}
+
+.haze-breadcrumb-sep {
+  opacity: 0.5;
+}
+
+/* Editing an answer given to the director: a quiet pencil after the words, lit only on hover. */
+.answer-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.6rem;
+  font-size: 0.72rem;
+  color: var(--haze-soft);
+  opacity: 0.55;
+  cursor: pointer;
+  vertical-align: baseline;
+  transition: opacity 400ms ease, color 400ms ease;
+}
+
+.answer-text:hover .answer-edit,
+.answer-edit:focus-visible {
+  opacity: 1;
+}
+
+.answer-edit:hover {
+  color: var(--haze-ink);
+}
+
+/* Form fields on the dusk pages rest on the same fading peach line as the remembering session's answer. */
+.haze.haze-studio .studio-input {
+  resize: none;
+  field-sizing: content;
+  min-height: 2.6rem;
+  border: none;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, var(--underglow) 18%, var(--underglow) 82%, transparent) bottom / 100% 1px no-repeat;
+  transition: background-size 700ms ease;
+}
+
+.haze.haze-studio textarea.studio-input {
+  min-height: 3.4rem;
+}
+
+.haze.haze-studio .studio-input:focus {
+  background-image: linear-gradient(90deg, transparent, var(--underglow-strong) 15%, var(--underglow-strong) 85%, transparent);
+  background-size: 100% 2px;
+}
+
+.haze.haze-studio select.studio-input {
+  appearance: none;
+  width: auto;
+  min-height: 0;
+  padding: 0.3rem 1.6rem 0.3rem 0.2rem;
+  font-family: inherit;
+  cursor: pointer;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23b07a5e' stroke-width='1.2'/%3E%3C/svg%3E") right 0.3rem center / 0.6rem no-repeat,
+    linear-gradient(90deg, transparent, var(--underglow) 18%, var(--underglow) 82%, transparent) bottom / 100% 1px no-repeat;
+}
+
+/* Short lists of the person's own details (sensory chips, motifs) read as one italic line instead of outlined pills. */
+.haze-detail-line {
+  font-family: Iowan Old Style, Baskerville, "Times New Roman", serif;
+  font-style: italic;
+  color: var(--haze-soft);
 }

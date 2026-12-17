@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { memoryLightSchema } from '@elsewhere/contracts';
 
 const generatedProvenanceSchema = z.enum(['remembered', 'imagined']);
 
@@ -48,6 +49,13 @@ export const directorOutputSchema = z.object({
       }),
     ),
     directorStatement: z.string(),
+    memoryLights: z.array(
+      z.object({
+        memoryId: z.string(),
+        light: memoryLightSchema,
+        subtitle: z.string(),
+      }),
+    ).max(30),
   }),
   notes: z.array(
     z.object({

@@ -70,7 +70,7 @@ export function MemoryComposer({
         {photoId ? (
           <div className="relative w-fit">
             <MemoryPhoto photoId={photoId} className="max-h-72" />
-            <button type="button" onClick={() => setPhotoId(null)} className="icon-button absolute right-2 top-2 !size-8 bg-black/60" aria-label="Remove photo"><X size={14} /></button>
+            <button type="button" onClick={() => setPhotoId(null)} className="icon-button absolute right-2 top-2 !size-8 bg-[var(--haze-bg)]" aria-label="Remove photo"><X size={14} /></button>
           </div>
         ) : null}
         <Field number="1" label="What happened? A line is enough to start">
@@ -92,12 +92,12 @@ export function MemoryComposer({
         {!photoId ? (
           <div className="flex flex-wrap items-center gap-3">
             <PhotoPicker label="Attach the photo" uploading={uploading} onPick={(photo) => void onUploadPhoto(photo).then(setPhotoId).catch(() => undefined)} />
-            <span className="text-xs text-white/30">Photos stay on this computer. The AI does not see them.</span>
+            <span className="text-xs text-[var(--haze-soft)]">Photos stay on this computer. The AI does not see them.</span>
           </div>
         ) : null}
 
-        <details className="rounded-2xl border border-white/8 bg-black/10 p-4">
-          <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-white/42">Optional date, place, and people</summary>
+        <details className="rounded-2xl border border-[var(--haze-line)] bg-[var(--haze-card)] p-4">
+          <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-[var(--haze-soft)]">Optional date, place, and people</summary>
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <Field label="Date"><input type="date" className="studio-input" value={occurredOn} onChange={(event) => setOccurredOn(event.target.value)} /></Field>
             <Field label="Time"><input className="studio-input" value={timeLabel} onChange={(event) => setTimeLabel(event.target.value)} placeholder="Near dawn" /></Field>
@@ -106,8 +106,8 @@ export function MemoryComposer({
           </div>
         </details>
 
-        <details className="rounded-2xl border border-white/8 bg-black/10 p-4">
-          <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-white/42">Optional details for the director</summary>
+        <details className="rounded-2xl border border-[var(--haze-line)] bg-[var(--haze-card)] p-4">
+          <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-[var(--haze-soft)]">Optional details for the director</summary>
           <div className="mt-5 space-y-4">
             <Field label="If this memory were one still frame, what is in it?">
               <input className="studio-input" value={rememberedImage} maxLength={500} onChange={(event) => setRememberedImage(event.target.value)} placeholder="Her reflection staying in the glass after she walked away" />
@@ -122,17 +122,17 @@ export function MemoryComposer({
                 </select>
               </Field>
               <Field label={`Intensity: ${emotionalIntensity} of 5`}>
-                <input type="range" min={1} max={5} step={1} className="mt-3 w-full accent-amber-200" value={emotionalIntensity} onChange={(event) => setEmotionalIntensity(Number(event.target.value))} />
+                <input type="range" min={1} max={5} step={1} className="mt-3 w-full accent-[var(--haze-accent)]" value={emotionalIntensity} onChange={(event) => setEmotionalIntensity(Number(event.target.value))} />
               </Field>
             </div>
-            <label className="flex items-center gap-3 text-sm text-white/60">
-              <input type="checkbox" className="size-4 accent-amber-200" checked={turningPoint} onChange={(event) => setTurningPoint(event.target.checked)} />
+            <label className="flex items-center gap-3 text-sm text-[var(--haze-soft)]">
+              <input type="checkbox" className="size-4 accent-[var(--haze-accent)]" checked={turningPoint} onChange={(event) => setTurningPoint(event.target.checked)} />
               This memory is a turning point
             </label>
           </div>
         </details>
 
-        <div className="flex justify-end gap-3">
+        <div className="flex justify-center gap-3">
           <button type="button" onClick={onClose} className="studio-button">Cancel</button>
           <button disabled={pending || sourceText.trim().length < 3} className="studio-button studio-button-gold"><PenLine size={15} />{pending ? 'Saving…' : memory ? 'Save changes' : 'Add to timeline'}</button>
         </div>

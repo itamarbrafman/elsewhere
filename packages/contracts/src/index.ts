@@ -89,6 +89,19 @@ export const directorNoteSchema = z.object({
   updatedAt: z.string(),
 });
 
+/**
+ * The light the director sees a memory in, from a fixed palette so code (not the model) decides the colour. The
+ * timeline lights a memory in it on hover.
+ */
+export const memoryLightSchema = z.enum(['dawn', 'amber', 'gold', 'rose', 'dusk', 'sea', 'moss', 'silver']);
+
+/** How one memory appears on the timeline: its light and a short secondary title made of details the person gave. */
+export const memoryLightingSchema = z.object({
+  memoryId: z.string(),
+  light: memoryLightSchema,
+  subtitle: z.string(),
+});
+
 export const narrativeAnalysisSchema = z.object({
   basedOnRevision: z.number().int().positive(),
   thesis: z.string(),
@@ -123,6 +136,7 @@ export const narrativeAnalysisSchema = z.object({
     }),
   ),
   directorStatement: z.string(),
+  memoryLights: z.array(memoryLightingSchema).default([]),
 });
 
 /**
@@ -256,6 +270,20 @@ export const albumSummarySchema = memoryAlbumSchema.pick({
   updatedAt: true,
 }).extend({ memoryCount: z.number().int().nonnegative() });
 
+/** A memory as listed on the share page across all albums, newest first. */
+export const recentMemorySchema = z.object({
+  albumId: z.string(),
+  albumTitle: z.string(),
+  memoryId: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  hasNotebook: z.boolean(),
+});
+
+export const recentMemoriesSchema = z.array(recentMemorySchema);
+
+export const MAX_RECENT_MEMORIES = 40;
+
 export const createAlbumInputSchema = z.object({
   title: z.string().trim().min(2).max(120),
   theme: z.string().trim().min(2).max(160),
@@ -290,6 +318,11 @@ export const answerDirectorNoteInputSchema = z.object({
   response: z.string().trim().min(2).max(2_000),
   /** Add the answer to the timeline as its own memory, placed after the first related memory. */
   asMemory: z.object({ title: z.string().trim().min(2).max(140) }).nullable().default(null),
+});
+
+/** Rewording an answer already given to the director. The answer stays tied to the same question and memory. */
+export const editDirectorAnswerInputSchema = z.object({
+  response: answerDirectorNoteInputSchema.shape.response,
 });
 
 export const addMemoriesInputSchema = z.object({
@@ -340,15 +373,19 @@ export type EmotionalBeat = z.infer<typeof emotionalBeatSchema>;
 export type AlbumMemory = z.infer<typeof albumMemorySchema>;
 export type DirectorNote = z.infer<typeof directorNoteSchema>;
 export type NarrativeAnalysis = z.infer<typeof narrativeAnalysisSchema>;
+export type MemoryLight = z.infer<typeof memoryLightSchema>;
+export type MemoryLighting = z.infer<typeof memoryLightingSchema>;
 export type ScreenplayLine = z.infer<typeof screenplayLineSchema>;
 export type AlbumScreenplay = z.infer<typeof albumScreenplaySchema>;
 export type MemoryAlbum = z.infer<typeof memoryAlbumSchema>;
 export type AlbumSummary = z.infer<typeof albumSummarySchema>;
+export type RecentMemory = z.infer<typeof recentMemorySchema>;
 export type CreateAlbumInput = z.infer<typeof createAlbumInputSchema>;
 export type AddMemoryInput = z.infer<typeof addMemoryInputSchema>;
 export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
 export type ReorderMemoriesInput = z.infer<typeof reorderMemoriesInputSchema>;
 export type AnswerDirectorNoteInput = z.infer<typeof answerDirectorNoteInputSchema>;
+export type EditDirectorAnswerInput = z.infer<typeof editDirectorAnswerInputSchema>;
 export type GenerateScreenplayInput = z.infer<typeof generateScreenplayInputSchema>;
 export type DirectorApproach = z.infer<typeof directorApproachSchema>;
 export type LineProvenance = z.infer<typeof lineProvenanceSchema>;
@@ -530,6 +567,11 @@ export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
       { name: 'Jonah', dramaticRole: 'the witness who substitutes images for speech', evolution: 'from observer to keeper of a consequential image', memoryIds: ['memory-rooftop', 'memory-dawn'] },
     ],
     directorStatement: 'Play the night as a comedy whose negative space is a breakup. The audience should feel the loss one beat before the characters permit themselves to.',
+    memoryLights: [
+      { memoryId: 'memory-platform', light: 'silver', subtitle: 'Three reflections in dark windows' },
+      { memoryId: 'memory-rooftop', light: 'dusk', subtitle: 'A shutter clicking over the street' },
+      { memoryId: 'memory-dawn', light: 'dawn', subtitle: 'Three seats apart on the bus' },
+    ],
   },
   screenplay: {
     id: 'screenplay-last-summer-r3',
@@ -625,3 +667,44 @@ export const demoAlbum: MemoryAlbum = memoryAlbumSchema.parse({
     { memoryId: 'memory-rooftop', subtext: 'Being left, and choosing not to watch it happen.', lingerOn: 'the camera shutter', updatedAt: createdAt },
   ],
 });
+
+const MEMORY_LIGHTS = memoryLightSchema.options;
+const SUBTITLE_WORDS = 7;
+
+function shortPhrase(text: string): string {
+  const words = text.replace(/[.!?…]+$/u, '').trim().split(/\s+/u);
+  return words.length > SUBTITLE_WORDS ? `${words.slice(0, SUBTITLE_WORDS).join(' ')}…` : words.join(' ');
+}
+
+/**
+ * A memory's light and subtitle before the director has read it (or in demo mode): a light picked steadily from its
+ * id, and a subtitle from the details the person supplied, never an interpretation.
+ */
+export function fallbackMemoryLighting(
+  memory: Pick<AlbumMemory, 'id' | 'rememberedImage' | 'sensoryDetails' | 'location' | 'timeLabel'>,
+): MemoryLighting {
+  const hash = [...memory.id].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) >>> 0, 7);
+  const detail = memory.sensoryDetails[0] ?? memory.rememberedImage ?? memory.location ?? memory.timeLabel ?? '';
+  return { memoryId: memory.id, light: MEMORY_LIGHTS[hash % MEMORY_LIGHTS.length]!, subtitle: detail ? shortPhrase(detail) : '' };
+}
+
+/** The director's lighting for a memory, or the fallback when the reading predates it. */
+export function memoryLightingFor(album: Pick<MemoryAlbum, 'analysis'>, memory: AlbumMemory): MemoryLighting {
+  return album.analysis?.memoryLights.find((lighting) => lighting.memoryId === memory.id) ?? fallbackMemoryLighting(memory);
+}
+
+/**
+ * A question the director asked about how the album's memories connect ("Between the memories"), as opposed to one
+ * asked in a single memory's remembering session (`memoryId` set) or a correction stored as an answer.
+ */
+/**
+ * Corrections and confirmations made in a notebook or the screenplay are stored as answers, but the line they changed
+ * is kept exactly as reviewed, so rewording the stored answer would never reach it. They are changed where they were made.
+ */
+export function isEditableAnswer(note: Pick<DirectorNote, 'approach'>): boolean {
+  return note.approach !== 'correction' && note.approach !== 'confirmation' && note.approach !== 'not_quite';
+}
+
+export function isAlbumQuestion(note: Pick<DirectorNote, 'memoryId' | 'approach'>): boolean {
+  return note.memoryId === null && note.approach !== 'correction' && note.approach !== 'confirmation' && note.approach !== 'not_quite';
+}

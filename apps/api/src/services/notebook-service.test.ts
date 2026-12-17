@@ -1,10 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoAlbum, type MemoryAlbum } from '@elsewhere/contracts';
 
-const { runStructuredAgent } = vi.hoisted(() => ({ runStructuredAgent: vi.fn() }));
+const { runStructuredAgent, AiProviderError } = vi.hoisted(() => ({
+  runStructuredAgent: vi.fn(),
+  AiProviderError: class extends Error {
+    constructor(
+      message: string,
+      readonly statusCode = 503,
+    ) {
+      super(message);
+    }
+  },
+}));
 
 vi.mock('../config/env.js', () => ({ isAiEnabled: true }));
-vi.mock('../agents/run-structured-agent.js', () => ({ runStructuredAgent }));
+vi.mock('../agents/run-structured-agent.js', () => ({ runStructuredAgent, AiProviderError }));
 
 const { NotebookService } = await import('./notebook-service.js');
 const { MemoryDirectorService } = await import('./memory-director-service.js');
@@ -124,17 +134,35 @@ describe('StoryService length', () => {
   });
 });
 
-describe('MemoryDirectorService approaches', () => {
-  it('rejects an approach already used while unused ones remain', async () => {
+describe('MemoryDirectorService follow-ups', () => {
+  const now = demoAlbum.createdAt;
+  function albumWithAnswer() {
     const album = structuredClone(demoAlbum);
-    const now = demoAlbum.createdAt;
-    album.directorNotes.push({ id: 'n1', type: 'context', approach: 'light', question: 'What was the light like?', whyItMatters: '', observation: '', relatedMemoryIds: [memoryId], memoryId, priority: 1, status: 'answered', response: 'Red.', becameMemoryId: null, createdAt: now, updatedAt: now });
-    runStructuredAgent.mockResolvedValueOnce({ subtext: 'Being left.', lingerOn: null, approach: 'sound', question: 'What could you hear?' });
-    await new MemoryDirectorService(new InMemoryAlbumRepository([album])).next(album.id, memoryId);
+    album.directorNotes.push({ id: 'n1', type: 'context', approach: 'outside_frame', question: 'What was happening just before you climbed up?', whyItMatters: '', observation: '', relatedMemoryIds: [memoryId], memoryId, priority: 1, status: 'answered', response: 'We were looking for somewhere quiet.', becameMemoryId: null, createdAt: now, updatedAt: now });
+    return album;
+  }
+
+  it('accepts a follow-up under a repeated approach, but not a repeat of an earlier question', async () => {
+    runStructuredAgent.mockResolvedValueOnce({ subtext: 'Being left.', lingerOn: null, approach: 'outside_frame', question: 'What did you see as you looked for somewhere quiet?' });
+    await new MemoryDirectorService(new InMemoryAlbumRepository([albumWithAnswer()])).next(demoAlbum.id, memoryId);
 
     const schema = runStructuredAgent.mock.calls[0]![0].outputType;
-    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'light', question: 'What was the light like on the roof?' }).success).toBe(false);
-    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'smell', question: 'Was there a smell on the roof?' }).success).toBe(true);
+    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'outside_frame', question: 'What did you see as you looked for somewhere quiet?' }).success).toBe(true);
+    expect(schema.safeParse({ subtext: 'Being left.', lingerOn: null, approach: 'before', question: 'What was happening just before you climbed up?' }).success).toBe(false);
+  });
+
+  it('asks a grounded question from the bank, keeping its subtext, when the model returns invalid output twice', async () => {
+    runStructuredAgent.mockRejectedValueOnce(new AiProviderError('Ollama returned invalid structured output twice.', 502));
+
+    const album = await new MemoryDirectorService(new InMemoryAlbumRepository([albumWithAnswer()])).next(demoAlbum.id, memoryId);
+    const open = album.directorNotes.filter((note) => note.memoryId === memoryId && note.status === 'open');
+    expect(open).toHaveLength(1);
+    expect(open[0]!.question).toBe('What was the light like?');
+    expect(album.directorPrivate.find((entry) => entry.memoryId === memoryId)?.subtext).toBe(demoAlbum.directorPrivate[0]!.subtext);
+  });
+
+  it('still reports a model that cannot be reached', async () => {
+    runStructuredAgent.mockRejectedValueOnce(new AiProviderError('Ollama is not reachable.', 503));
+    await expect(new MemoryDirectorService(new InMemoryAlbumRepository([albumWithAnswer()])).next(demoAlbum.id, memoryId)).rejects.toMatchObject({ statusCode: 503 });
   });
 });
-

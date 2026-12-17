@@ -26,6 +26,9 @@ export const narrativeDirectorAgent = {
 
 Read the ordered album as a director preparing the next questions in a remembering session.
 Return an evidence-bound analysis of the causal spine, emotional movement, recurring cinematic anchors, narrative gaps, and character threads.
+For every memory, add one memoryLights entry: the light it is remembered in (dawn, amber, gold, rose, dusk, sea, moss or silver), and a
+subtitle of three to seven concrete words made from details the person supplied for that memory (an image, a sound, a gesture).
+A subtitle never says what the memory means, is about or shows, and adds no new names, places or events.
 Then ask one to three different questions, most valuable first: missing images, transitions, behavior, silences, context, or emotional facts that would most improve the film now.
 Use approach "expand" for memories marked short and "photo" for memories marked as having a photo.
 Keep each question short and easy to answer. State the supplied observation that led to each question.

@@ -17,11 +17,13 @@ An album owns:
 
 | Action | album.revision | notebook.revision |
 |---|---|---|
-| Add, edit or reorder memories; answer a director question | +1 | n/a |
+| Add, edit, reorder or delete memories; answer a director question or edit an answer | +1 | n/a |
 | Build or rebuild a notebook | no change | +1 (starts at 1) |
 | *Not quite* answer, *That's true*, fix or remove a person | +1 | +1 |
 | *Remove* a line | no change | +1 |
 | Ask the next question, open *Not quite*, tell the story | no change | no change |
+
+Deleting a memory removes its notebook and story, the director's subtext for it, and the director questions that were only about it (or whose answer became it); questions shared with other memories just lose its id. The analysis and screenplay are not rewritten: they show as behind until the director reads again or the screenplay is rewritten, and earlier screenplay cuts keep their scenes.
 
 Every change sends `If-Match: "<album revision>"`, and a stale view gets a 409 and reloads.
 
@@ -39,6 +41,19 @@ Next.js (remember-flow and narrative-studio containers)
 
 The browser never receives provider credentials or the director's subtext, and never calls model APIs directly.
 
+Every page has its own address, so back and forward work. One optional catch-all route (`app/[[...path]]/page.tsx`) renders the client app. `hooks/use-app-route.ts` parses and writes the path with `history.pushState`:
+
+| Path | Page |
+| --- | --- |
+| `/` | Share one memory |
+| `/albums/:albumId/new-memory` | Share one memory, with that album chosen |
+| `/albums/:albumId/memories/:memoryId` | Remembering session (`/notebook`, `/story` for the later pages) |
+| `/albums/:albumId` | Albums and timeline (`?memory=:memoryId` opens that memory below the line) |
+| `/albums/:albumId/screenplay` | Screenplay |
+| `/albums/:albumId/questions` | Between the memories: the director's album-wide questions |
+
+Dialogs (new album, add memory, quick capture, delete) are not in the address. A memory's session, notebook and story show a breadcrumb trail (album › memory › page) that leads back to the album with that memory open.
+
 ## Agent topology
 
 All agents share `agents/director-master-prompt.ts` (mirrored in `DIRECTOR_MASTER_PROMPT.md`). Each returns Zod-validated structured output, and the local runner retries once with the validation errors.
@@ -47,7 +62,8 @@ All agents share `agents/director-master-prompt.ts` (mirrored in `DIRECTOR_MASTE
 - **Memory Notebook** (`POST …/notebook`): drafts the title, people and moments. The service then checks every line in code (`checkCertainty`, `isElicited`, `isQuotedInEvidence`, `matchesRemoved`), keeps reviewed lines exactly, and drops removed lines and statements of meaning.
 - **Second Person Story** (`POST …/notebook/story`): drafts the paragraphs. Sentences that bring back a removed line or a name the notebook never had are dropped.
 - **Screenplay Beat Outline** then **Screenplay Scene** (`POST /albums/:id/screenplay`): one outline call, then one call per scene. The scene schema is built per scene and requires a dialogue line from everyone named on its memories. Any memory without a current notebook gets one first.
-- **Narrative Director** (`POST /albums/:id/direct`): the older album-wide analysis and questions, still shown in the studio's "Questions" view.
+- **Narrative Director** (`POST /albums/:id/direct`): the album-wide reading and its questions, shown as **Between the memories**. These questions have `memoryId: null` (`isAlbumQuestion`); a memory's **remembering session** asks its own questions with `memoryId` set. A new reading replaces only the album's unanswered questions, never one waiting in a remembering session, and neither page shows the other's questions.
+  Its reading also gives each memory a **light** (a fixed palette: dawn, amber, gold, rose, dusk, sea, moss, silver) and a short secondary title made of details the person supplied. Code keeps a subtitle only when the memory's own words back it; otherwise, and for memories added after the reading, `fallbackMemoryLighting` in contracts picks a steady light and a supplied detail. The album page shows them on a horizontal timeline: hovering a memory lights it and shows its secondary title, and choosing it opens the whole memory below the line.
 - **Memory Splitter** (`POST /memory-drafts`): splits a long account into memories in the person's own words.
 
 In `demo` mode each service uses its own deterministic fallback: a question bank ordered by sense, a notebook made of the person's sentences turned into second person (quotes kept verbatim), and a story told from the notebook.

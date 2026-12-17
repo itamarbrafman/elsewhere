@@ -230,3 +230,24 @@ describe('the story', () => {
     expect(notebook.story!.notebookRevision).toBeLessThan(notebook.revision);
   });
 });
+
+describe('recent memories', () => {
+  it('lists memories from every album, newest first, with their album and whether they have a notebook', async () => {
+    const ctx = await setup();
+    await post(ctx, ctx.album, '/notebook');
+    const other: MemoryAlbum = (await ctx.app.inject({ method: 'POST', url: '/v1/albums', payload: { title: 'midburn 2026', theme: 'The playa' } })).json();
+    await ctx.app.inject({ method: 'POST', url: `/v1/albums/${other.id}/memories`, headers: { 'if-match': `"${other.revision}"` }, payload: { title: 'Effigy at sunset', sourceText: 'A music set next to the effigy at sunset.' } });
+
+    const response = await ctx.app.inject({ method: 'GET', url: '/v1/memories/recent' });
+    expect(response.statusCode).toBe(200);
+    const recent: Array<{ createdAt: string }> = response.json();
+    expect(recent).toHaveLength(2);
+    expect(recent).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ albumTitle: 'midburn 2026', title: 'Effigy at sunset', hasNotebook: false }),
+        expect.objectContaining({ albumTitle: 'Grandma', title: 'The coat on the steps', memoryId: ctx.memoryId, hasNotebook: true }),
+      ]),
+    );
+    expect(recent[0]!.createdAt >= recent[1]!.createdAt).toBe(true);
+  });
+});

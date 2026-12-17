@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { ArrowLeft, Check, Clapperboard, LoaderCircle, PenLine, RefreshCw, Undo2 } from 'lucide-react';
+import { Clapperboard, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Breadcrumbs } from '@/components/common/breadcrumbs';
 import { type AlbumScreenplay, type LineProvenance, type MemoryAlbum, type ScreenplayLine } from '@elsewhere/contracts';
 import { MicButton } from '../studio-ui';
 
 export type LineReview = { action: 'keep' } | { action: 'rewrite' | 'correct'; text: string };
 
-const PROVENANCE: Record<LineProvenance, { label: string; mark: string }> = {
-  remembered: { label: 'Remembered', mark: 'border-l-2 border-[#3f6b4f]' },
-  corrected: { label: 'Corrected by you', mark: 'border-l-2 border-[#3f6b4f]' },
-  imagined: { label: 'Imagined', mark: 'border-l-2 border-dashed border-[#b7791f] bg-[#b7791f]/[0.06]' },
-  kept: { label: 'Imagined · kept', mark: 'border-l-2 border-dashed border-[#b7791f]/50' },
-  rewritten: { label: 'Your words', mark: 'border-l-2 border-[#6b4fa0]' },
+/** Certainty is shown as clarity, as in the notebook: remembered lines are crisp, imagined ones faint and italic. */
+const PROVENANCE: Record<LineProvenance, { label: string; clarity: string }> = {
+  remembered: { label: 'Remembered', clarity: 'sp-remembered' },
+  corrected: { label: 'Corrected by you', clarity: 'sp-remembered' },
+  imagined: { label: 'Imagined', clarity: 'sp-imagined' },
+  kept: { label: 'Imagined · kept', clarity: 'sp-kept' },
+  rewritten: { label: 'Your words', clarity: 'sp-yours' },
 };
 
 export function ScreenplayView({
@@ -38,24 +40,24 @@ export function ScreenplayView({
   const answeredNoteCount = album.directorNotes.filter((note) => note.status === 'answered' && note.response).length;
   const counts = countProvenance(screenplay);
   return (
-    <div className="p-4 md:p-8 xl:p-10">
-      <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4">
-        <button onClick={onBack} className="studio-button"><ArrowLeft size={15} />Back to timeline</button>
+    <div className="haze-in px-5 pb-24 pt-8">
+      <Breadcrumbs crumbs={[{ label: album.title, onSelect: onBack }, { label: 'Screenplay' }]} />
+      <div className="mx-auto mt-8 flex max-w-4xl flex-wrap items-center justify-center gap-4">
         <button onClick={onGenerate} disabled={album.memories.length < 2 || generating} className="studio-button studio-button-gold">
           {generating ? <LoaderCircle size={15} className="animate-spin" /> : screenplay ? <RefreshCw size={15} /> : <Clapperboard size={15} />}
-          {generating ? 'Building from timeline…' : screenplay ? 'Rebuild from timeline' : 'Generate screenplay'}
+          {generating ? 'Writing the screenplay…' : screenplay ? 'Write it again' : 'Write the screenplay'}
         </button>
       </div>
 
-      <p className="mx-auto mt-5 max-w-4xl text-xs leading-5 text-white/32">
-        Scene order comes from the timeline. {answeredNoteCount ? `${answeredNoteCount} director ${answeredNoteCount === 1 ? 'clarification is' : 'clarifications are'} available as supporting source material.` : 'You can optionally answer a director note before building to add supporting source detail.'}
+      <p className="mx-auto mt-6 max-w-4xl text-center text-sm leading-6 text-[var(--haze-soft)]">
+        Scenes follow your timeline and are told from each memory&rsquo;s notebook.{answeredNoteCount ? ` ${answeredNoteCount} ${answeredNoteCount === 1 ? 'answer' : 'answers'} to the director add detail.` : ''}
       </p>
 
       {cuts.length > 1 ? (
-        <label className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center gap-3 text-xs text-white/45">
+        <label className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-center gap-3 text-xs text-[var(--haze-soft)]">
           <span className="uppercase tracking-[0.12em]">Screenplay cut</span>
           <select
-            className="studio-input !w-auto !py-2 text-sm"
+            className="studio-input text-sm"
             value={screenplay?.id ?? ''}
             onChange={(event) => setSelectedCutId(event.target.value)}
           >
@@ -68,38 +70,38 @@ export function ScreenplayView({
         </label>
       ) : null}
 
-      {viewingLatest && stale ? <div className="mx-auto mt-5 max-w-4xl rounded-2xl border border-amber-200/18 bg-amber-100/7 px-5 py-4 text-sm text-amber-50/72">The timeline or its source clarifications have changed since this screenplay was generated. Rebuild it to use the current cut.</div> : null}
-      {screenplay && !viewingLatest ? <div className="mx-auto mt-5 max-w-4xl rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 text-sm text-white/60">You are reading an earlier cut, built from timeline cut {screenplay.albumRevision}. It is kept for comparison and is not changed by rebuilding.</div> : null}
+      {viewingLatest && stale ? <p className="mx-auto mt-5 max-w-4xl text-center font-serif text-sm italic text-[var(--haze-accent)]">Your memories have changed since this was written. Write it again to include them.</p> : null}
+      {screenplay && !viewingLatest ? <p className="mx-auto mt-5 max-w-4xl text-center font-serif text-sm italic text-[var(--haze-soft)]">You are reading an earlier telling. It stays as it was.</p> : null}
 
       {screenplay ? (
-        <div className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/8 bg-white/[0.025] px-5 py-3 text-xs text-white/50">
+        <div className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[var(--haze-soft)]">
           <p>
-            <span className="text-emerald-200/80">{counts.remembered} remembered</span> ·{' '}
-            <span className="text-amber-200/80">{counts.imagined} imagined</span>
-            {counts.yours ? <> · <span className="text-violet-200/80">{counts.yours} in your words</span></> : null}
-            {viewingLatest && counts.toReview ? <> · {counts.toReview} imagined {counts.toReview === 1 ? 'line' : 'lines'} to review. Click a line to keep, rewrite, or correct it.</> : null}
+            <span className="text-[var(--haze-ink)]">{counts.remembered} remembered</span> ·{' '}
+            <span className="italic">{counts.imagined} imagined</span>
+            {counts.yours ? <> · <span className="text-[var(--haze-accent)]">{counts.yours} in your words</span></> : null}
+            {viewingLatest && counts.toReview ? <> · tap any line to change it</> : null}
           </p>
           <label className="flex items-center gap-2">
-            <input type="checkbox" className="accent-amber-200" checked={showSources} onChange={(event) => setShowSources(event.target.checked)} />
-            Show where lines come from
+            <input type="checkbox" className="accent-[var(--haze-accent)]" checked={showSources} onChange={(event) => setShowSources(event.target.checked)} />
+            Show certainty
           </label>
         </div>
       ) : null}
 
       {screenplay ? (
-        <article className="screenplay-paper mx-auto mt-7 max-w-4xl rounded-sm bg-[#f2eee4] px-6 py-10 text-[#191919] shadow-[0_35px_120px_rgba(0,0,0,.45)] md:px-16 md:py-16">
-          <header className="border-b border-black/12 pb-10 text-center">
-            <p className="text-xs uppercase tracking-[0.22em] text-black/45">Built from timeline cut {screenplay.albumRevision}</p>
+        <article className="haze-in mx-auto mt-8 max-w-4xl rounded-[2rem] border border-[var(--haze-line)] bg-[var(--haze-paper)] px-6 py-12 text-[var(--haze-ink)] md:px-16 md:py-16">
+          <header className="border-b border-[var(--haze-line)] pb-10 text-center">
+            <p className="text-xs uppercase tracking-[0.22em] text-[var(--haze-soft)]">Built from timeline cut {screenplay.albumRevision}</p>
             <h1 className="mt-8 font-mono text-2xl font-bold uppercase md:text-4xl">{screenplay.title}</h1>
             <p className="mt-3 font-mono text-sm uppercase">{screenplay.episodeTitle}</p>
-            <p className="mx-auto mt-7 max-w-xl font-serif text-base italic leading-7 text-black/62">{screenplay.logline}</p>
-            <dl className="mx-auto mt-8 max-w-xl space-y-4 text-left text-sm leading-6 text-black/60">
+            <p className="mx-auto mt-7 max-w-xl font-serif text-base italic leading-7 text-[var(--haze-soft)]">{screenplay.logline}</p>
+            <dl className="mx-auto mt-8 max-w-xl space-y-4 text-left text-sm leading-6 text-[var(--haze-soft)]">
               <div>
-                <dt className="text-[0.65rem] uppercase tracking-[0.16em] text-black/40">Series promise</dt>
+                <dt className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--haze-soft)]">Series promise</dt>
                 <dd className="mt-1">{screenplay.seriesPromise}</dd>
               </div>
               <div>
-                <dt className="text-[0.65rem] uppercase tracking-[0.16em] text-black/40">Director intention</dt>
+                <dt className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--haze-soft)]">Director intention</dt>
                 <dd className="mt-1">{screenplay.directorIntent}</dd>
               </div>
             </dl>
@@ -107,7 +109,7 @@ export function ScreenplayView({
           <div className="space-y-16 pt-12">
             {screenplay.scenes.map((scene) => (
               <section key={scene.id}>
-                <div className="mb-8 border-b border-black/10 pb-4">
+                <div className="mb-8 border-b border-[var(--haze-line)] pb-4">
                   <p className="font-mono text-sm font-bold">{scene.slugline}</p>
                   <p className="mt-2 font-serif text-lg">{scene.sequence}. {scene.title}</p>
                   <SceneNotes scene={scene} album={album} />
@@ -129,8 +131,8 @@ export function ScreenplayView({
           </div>
         </article>
       ) : (
-        <div className="mx-auto mt-7 grid min-h-[420px] max-w-4xl place-items-center rounded-[2rem] border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
-          <div><Clapperboard className="mx-auto text-amber-100/50" size={28} /><h2 className="mt-5 font-serif text-2xl">No screenplay yet</h2><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-white/40">Add at least two memories, put them in the right order, optionally answer a director note, then generate from the timeline.</p></div>
+        <div className="mx-auto mt-7 grid min-h-[420px] max-w-4xl place-items-center rounded-[2rem] border border-dashed border-[var(--haze-line)] bg-[var(--haze-card)] p-8 text-center">
+          <div><Clapperboard className="mx-auto text-[var(--haze-accent)]" size={28} /><h2 className="mt-5 font-serif text-2xl">No screenplay yet</h2><p className="mx-auto mt-3 max-w-md text-sm leading-6 text-[var(--haze-soft)]">Once an album holds two memories, the screenplay can be told from them, in the order of your timeline.</p></div>
         </div>
       )}
     </div>
@@ -142,21 +144,21 @@ function SceneNotes({ scene, album }: { scene: AlbumScreenplay['scenes'][number]
     .map((id) => album.memories.find((memory) => memory.id === id)?.title)
     .filter((title): title is string => Boolean(title));
   return (
-    <details className="group mt-4 rounded-md border border-black/10 bg-black/[0.03] px-4 py-3 font-sans text-sm leading-6 text-black/65">
-      <summary className="cursor-pointer list-none text-xs uppercase tracking-[0.14em] text-black/45">
+    <details className="group mt-4 rounded-md border border-[var(--haze-line)] bg-[var(--haze-card)] px-4 py-3 font-sans text-sm leading-6 text-[var(--haze-soft)]">
+      <summary className="cursor-pointer list-none text-xs uppercase tracking-[0.14em] text-[var(--haze-soft)]">
         <span className="group-open:hidden">Show scene notes</span><span className="hidden group-open:inline">Hide scene notes</span>
       </summary>
       <dl className="mt-3 space-y-3">
-        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-black/40">Emotional turn</dt><dd>{scene.emotionalTurn}</dd></div>
-        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-black/40">Visual motif</dt><dd>{scene.visualMotif}</dd></div>
-        {sourceTitles.length ? <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-black/40">Built from</dt><dd>{sourceTitles.join(' · ')}</dd></div> : null}
+        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--haze-soft)]">Emotional turn</dt><dd>{scene.emotionalTurn}</dd></div>
+        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--haze-soft)]">Visual motif</dt><dd>{scene.visualMotif}</dd></div>
+        {sourceTitles.length ? <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--haze-soft)]">Built from</dt><dd>{sourceTitles.join(' · ')}</dd></div> : null}
         {scene.groundedDetails.length ? (
           <div>
-            <dt className="text-[0.65rem] uppercase tracking-[0.14em] text-black/40">Grounded in</dt>
+            <dt className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--haze-soft)]">Grounded in</dt>
             <dd><ul className="mt-1 list-disc space-y-1 pl-5">{scene.groundedDetails.map((detail) => <li key={detail}>{detail}</li>)}</ul></dd>
           </div>
         ) : null}
-        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-black/40">Illustration brief</dt><dd className="italic">{scene.illustrationPrompt}</dd></div>
+        <div><dt className="text-[0.65rem] uppercase tracking-[0.14em] text-[var(--haze-soft)]">Illustration brief</dt><dd className="italic">{scene.illustrationPrompt}</dd></div>
       </dl>
     </details>
   );
@@ -207,55 +209,59 @@ function ReviewableLine({
   }
 
   return (
-    <div className={`group relative rounded-sm py-1 pl-3 pr-2 ${showSources ? provenance.mark : 'border-l-2 border-transparent'}`}>
+    <div className={`relative rounded-md px-2 py-1 transition ${open ? 'bg-[var(--haze-card)]' : ''}`}>
       <button
         type="button"
         disabled={!canReview}
-        onClick={() => setOpen(!open)}
-        className="block w-full text-left disabled:cursor-default"
-        aria-label={`${provenance.label} line. ${canReview ? 'Review it.' : ''}`}
+        onClick={() => {
+          setOpen(!open);
+          setEditing(null);
+        }}
+        aria-expanded={open}
+        className={`sp-line block w-full text-left disabled:cursor-default ${showSources ? provenance.clarity : ''}`}
+        aria-label={`${provenance.label} line. ${canReview ? 'Change it.' : ''}`}
       >
         {content}
-        {showSources ? (
-          <span className="absolute right-1 top-1 hidden font-sans text-[0.58rem] uppercase tracking-[0.14em] text-black/40 group-hover:inline">{provenance.label}</span>
-        ) : null}
       </button>
 
       {open && canReview ? (
-        <div className="mt-3 rounded-md border border-black/10 bg-white/60 p-3 font-sans text-sm text-black/70">
+        <div className="haze-in mt-2 font-sans">
           {editing ? (
             <form
+              className="border-l border-[var(--haze-accent)]/40 pl-4"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (draft.trim()) void submit({ action: editing, text: draft.trim() });
               }}
             >
-              <p className="text-xs text-black/50">
-                {editing === 'correct'
-                  ? 'What really happened, or what was actually said? This is saved as part of your memory and used in every later cut.'
-                  : 'Reword this line. It stays imagined; it does not change your memories.'}
-              </p>
+              <label className="block font-serif text-lg italic text-[var(--haze-soft)]" htmlFor={`line-${line.text.length}-${editing}`}>
+                {editing === 'correct' ? 'What really happened?' : 'How would you put it?'}
+              </label>
               <textarea
+                id={`line-${line.text.length}-${editing}`}
                 autoFocus
-                className="mt-2 w-full rounded-md border border-black/15 bg-white px-3 py-2 text-sm text-black/80 outline-none focus:border-black/35"
+                className="haze-input mt-2"
                 rows={2}
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
               />
-              {editing === 'correct' ? <div className="mt-2 [&_.studio-button]:border-black/15 [&_.studio-button]:text-black/60"><MicButton value={draft} onChange={setDraft} /></div> : null}
-              <div className="mt-2 flex justify-end gap-2">
-                <button type="button" className="rounded-full px-3 py-1.5 text-xs text-black/50 hover:text-black" onClick={() => setEditing(null)}>Cancel</button>
-                <button disabled={busy || !draft.trim()} className="rounded-full bg-black/80 px-3 py-1.5 text-xs text-white disabled:opacity-40">Save</button>
+              <p className="mt-1 text-xs text-[var(--haze-soft)]">
+                {editing === 'correct' ? 'It becomes part of your memory and every later telling.' : 'It stays imagined, in your words.'}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {editing === 'correct' ? <MicButton value={draft} onChange={setDraft} /> : null}
+                <button type="button" className="haze-link ml-auto text-xs" onClick={() => setEditing(null)}>Cancel</button>
+                <button disabled={busy || !draft.trim()} className="haze-chip">{busy ? 'Keeping it…' : 'Save'}</button>
               </div>
             </form>
           ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-auto text-xs text-black/50">{provenance.label}</span>
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Change this line">
+              <span className="mr-1 text-xs text-[var(--haze-soft)]">{provenance.label}</span>
+              <button type="button" disabled={busy} className="haze-chip" onClick={() => { setDraft(''); setEditing('correct'); }}>Not quite</button>
+              <button type="button" disabled={busy} className="haze-chip" onClick={() => { setDraft(line.text); setEditing('rewrite'); }}>Rewrite</button>
               {line.provenance === 'imagined' ? (
-                <button type="button" disabled={busy} className="flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs hover:bg-black/5" onClick={() => void submit({ action: 'keep' })}><Check size={12} />Keep it</button>
+                <button type="button" disabled={busy} className="haze-chip haze-chip-quiet" onClick={() => void submit({ action: 'keep' })}>Keep it</button>
               ) : null}
-              <button type="button" disabled={busy} className="flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs hover:bg-black/5" onClick={() => { setDraft(line.text); setEditing('rewrite'); }}><PenLine size={12} />Rewrite</button>
-              <button type="button" disabled={busy} className="flex items-center gap-1 rounded-full border border-black/15 px-3 py-1.5 text-xs hover:bg-black/5" onClick={() => { setDraft(''); setEditing('correct'); }}><Undo2 size={12} />That’s not what happened</button>
             </div>
           )}
         </div>

@@ -1,72 +1,69 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import {
-  CalendarDays,
-  Clapperboard,
-  Feather,
-  Layers3,
-  LoaderCircle,
-  Menu,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { LoaderCircle, X } from 'lucide-react';
 import {
   demoAlbum,
+  isAlbumQuestion,
   type AddMemoryInput,
   type AlbumSummary,
   type AlbumMemory,
   type MemoryAlbum,
 } from '@elsewhere/contracts';
-import { BrandMark } from '@/components/common/brand-mark';
-import { DEFAULT_ALBUM, RememberFlow, type StudioView } from '@/containers/remember-flow';
+import { HazeHeader } from '@/components/common/haze-header';
+import { DreamSky } from '@/components/common/dream-sky';
+import { DEFAULT_ALBUM, RememberFlow } from '@/containers/remember-flow';
+import { navigate, useAppRoute, type StudioView } from '@/hooks/use-app-route';
+import { useRememberedAlbum } from '@/hooks/use-remembered-album';
 import { SessionView, type SessionAnswer } from './components/session-view';
 import { TimelineView } from './components/timeline-view';
 import { ScreenplayView, type LineReview } from './components/screenplay-view';
 import { MemoryComposer } from './components/memory-composer';
 import { AlbumComposer } from './components/album-composer';
 import { DeleteAlbumDialog } from './components/delete-album-dialog';
+import { DeleteMemoryDialog } from './components/delete-memory-dialog';
 import { QuickCapture } from './components/quick-capture';
-import { ModeButton } from './components/studio-ui';
+import { AlbumShelf } from './components/album-shelf';
+import { WriteScreenplayDialog } from './components/write-screenplay-dialog';
 import {
   useAddMemories,
   useAddMemory,
   useAlbum,
   useAlbums,
   useAnswerDirectorNote,
+  useBuildNotebook,
   useCreateAlbum,
   useDeleteAlbum,
+  useDeleteMemory,
   useDirectAlbum,
   useDismissDirectorNote,
   useDraftMemories,
+  useEditDirectorAnswer,
   useGenerateScreenplay,
   useReorderMemories,
+  useTellStory,
   useReviewScreenplayLine,
   useUpdateMemory,
   useUploadPhoto,
 } from '@/hooks/use-narrative-studio';
 
-type StudioMode = StudioView;
-
-const MODE_LABELS: Record<StudioMode, string> = { session: 'Album questions', timeline: 'Memory timeline', screenplay: 'Screenplay' };
 const DEFAULT_DIRECTOR_INTENT = 'Build the screenplay directly from this ordered memory timeline.';
 
-export function NarrativeStudio() {
-  const [selectedAlbumId, setAlbumId] = useState(demoAlbum.id);
-  const [remembering, setRemembering] = useState(true);
-  // The album the user picked from the menu; otherwise new memories go to the default "Memories" album.
-  const [pickedAlbumId, setPickedAlbumId] = useState<string | null>(null);
+export function NarrativeStudio({ serverPath }: { serverPath?: string }) {
+  const route = useAppRoute(serverPath);
+  // The album the person last chose, remembered across reloads; otherwise new memories go to the default "Memories" album.
+  const [pickedAlbumId, setPickedAlbumId] = useRememberedAlbum();
+  const remembering = route.kind !== 'studio';
+  const mode: StudioView = route.kind === 'studio' ? route.view : 'timeline';
+  const selectedAlbumId = (route.kind === 'studio' ? route.albumId : null) ?? pickedAlbumId ?? demoAlbum.id;
   const [albumToDelete, setAlbumToDelete] = useState<AlbumSummary | null>(null);
-  const [mode, setMode] = useState<StudioMode>('timeline');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [memoryToDelete, setMemoryToDelete] = useState<AlbumMemory | null>(null);
   const [albumComposerOpen, setAlbumComposerOpen] = useState(false);
   const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
   const [memoryComposer, setMemoryComposer] = useState<AlbumMemory | 'new' | null>(null);
   const [composerPhotoId, setComposerPhotoId] = useState<string | null>(null);
   const [draggedMemoryId, setDraggedMemoryId] = useState<string | null>(null);
-  const [directorIntent, setDirectorIntent] = useState('');
+  const [writingScreenplay, setWritingScreenplay] = useState(false);
 
   const albumsQuery = useAlbums();
   // Falls back to the newest album when the selected one no longer exists (deleted here or elsewhere).
@@ -85,10 +82,14 @@ export function NarrativeStudio() {
   const addMemory = useAddMemory();
   const addMemories = useAddMemories();
   const updateMemory = useUpdateMemory();
+  const deleteMemory = useDeleteMemory();
   const reorder = useReorderMemories();
   const directAlbum = useDirectAlbum();
   const answerDirectorNote = useAnswerDirectorNote();
   const dismissDirectorNote = useDismissDirectorNote();
+  const editDirectorAnswer = useEditDirectorAnswer();
+  const buildNotebook = useBuildNotebook();
+  const tellStory = useTellStory();
   const generateScreenplay = useGenerateScreenplay();
   const reviewLine = useReviewScreenplayLine();
   const draftMemories = useDraftMemories();
@@ -111,10 +112,13 @@ export function NarrativeStudio() {
     addMemory,
     addMemories,
     updateMemory,
+    deleteMemory,
     reorder,
     directAlbum,
     answerDirectorNote,
     dismissDirectorNote,
+    buildNotebook,
+    tellStory,
     generateScreenplay,
     reviewLine,
     draftMemories,
@@ -126,12 +130,14 @@ export function NarrativeStudio() {
     for (const mutation of mutations) mutation.reset();
   }
 
-  function selectAlbum(id: string) {
+  function setMode(view: StudioView) {
+    navigate({ kind: 'studio', albumId: albumId || null, view });
+  }
+
+  function selectAlbum(id: string, view: StudioView = mode) {
     clearErrors();
-    setAlbumId(id);
     setPickedAlbumId(id);
-    setDirectorIntent('');
-    setMode('timeline');
+    navigate({ kind: 'studio', albumId: id, view });
   }
 
   async function askDirector(target: MemoryAlbum) {
@@ -140,7 +146,7 @@ export function NarrativeStudio() {
 
   // Keeps the session flowing: when a round of questions runs out, ask the director for the next round.
   function continueSession(updated: MemoryAlbum) {
-    const hasOpenQuestion = updated.directorNotes.some((note) => note.status === 'open');
+    const hasOpenQuestion = updated.directorNotes.some((note) => note.status === 'open' && isAlbumQuestion(note));
     if (mode === 'session' && !hasOpenQuestion && updated.memories.length && !directAlbum.isPending) {
       void askDirector(updated).catch(() => undefined);
     }
@@ -149,7 +155,7 @@ export function NarrativeStudio() {
   async function handleCreateAlbum(input: { title: string; theme: string; logline: string }) {
     clearErrors();
     const created = await createAlbum.mutateAsync(input);
-    selectAlbum(created.id);
+    selectAlbum(created.id, 'timeline');
     setAlbumComposerOpen(false);
   }
 
@@ -157,7 +163,7 @@ export function NarrativeStudio() {
     clearErrors();
     await deleteAlbum.mutateAsync(target.id);
     setAlbumToDelete(null);
-    if (target.id === albumId) setMode('timeline');
+    if (target.id === albumId) navigate({ kind: 'studio', albumId: null, view: 'timeline' }, { replace: true });
   }
 
   async function handleMemorySave(input: AddMemoryInput) {
@@ -199,6 +205,14 @@ export function NarrativeStudio() {
     continueSession(updated);
   }
 
+  async function handleDeleteMemory(target: AlbumMemory) {
+    if (!album) return;
+    clearErrors();
+    await deleteMemory.mutateAsync({ albumId: album.id, expectedRevision: album.revision, memoryId: target.id });
+    setMemoryToDelete(null);
+    if (route.kind === 'studio' && route.memoryId === target.id) navigate({ kind: 'studio', albumId: album.id, view: 'timeline' }, { replace: true, scroll: false });
+  }
+
   async function moveMemory(memoryId: string, direction: -1 | 1) {
     if (!album) return;
     const index = orderedMemories.findIndex((memory) => memory.id === memoryId);
@@ -219,14 +233,20 @@ export function NarrativeStudio() {
     await reorder.mutateAsync({ albumId: album.id, expectedRevision: album.revision, memoryIds: next });
   }
 
-  async function handleGenerateScreenplay() {
+  function openWriteScreenplay() {
+    clearErrors();
+    setWritingScreenplay(true);
+  }
+
+  async function handleGenerateScreenplay(directorIntent: string) {
     if (!album) return;
     clearErrors();
     await generateScreenplay.mutateAsync({
       albumId: album.id,
       expectedRevision: album.revision,
-      input: { directorIntent: directorIntent.trim().length >= 2 ? directorIntent.trim() : DEFAULT_DIRECTOR_INTENT },
+      input: { directorIntent: directorIntent.length >= 2 ? directorIntent : DEFAULT_DIRECTOR_INTENT },
     });
+    setWritingScreenplay(false);
     setMode('screenplay');
   }
 
@@ -248,6 +268,25 @@ export function NarrativeStudio() {
     continueSession(updated);
   }
 
+  async function handleEditAnswer(noteId: string, response: string) {
+    if (!album) return;
+    await editDirectorAnswer.mutateAsync({ albumId: album.id, expectedRevision: album.revision, noteId, response });
+  }
+
+  async function handleRewriteNotebook(memoryId: string) {
+    if (!album) return;
+    clearErrors();
+    await buildNotebook.mutateAsync({ albumId: album.id, expectedRevision: album.revision, memoryId });
+    navigate({ kind: 'memory', albumId: album.id, memoryId, stage: 'notebook' });
+  }
+
+  async function handleRetellStory(memoryId: string) {
+    if (!album) return;
+    clearErrors();
+    await tellStory.mutateAsync({ albumId: album.id, expectedRevision: album.revision, memoryId });
+    navigate({ kind: 'memory', albumId: album.id, memoryId, stage: 'story' });
+  }
+
   async function handleSkip(noteId: string) {
     if (!album) return;
     clearErrors();
@@ -265,102 +304,65 @@ export function NarrativeStudio() {
 
   if (remembering) {
     return albumsQuery.isPending ? (
-      <main className="haze grid min-h-screen place-items-center"><LoaderCircle className="animate-spin text-[var(--haze-soft)]" aria-label="Loading" /></main>
+      <main className="haze grid min-h-screen place-items-center"><DreamSky /><LoaderCircle className="animate-spin text-[var(--haze-soft)]" aria-label="Loading" /></main>
     ) : (
       <RememberFlow
+        route={route}
         albumId={flowAlbumId}
         onAlbumChosen={setPickedAlbumId}
         onOpenStudio={(view) => {
           clearErrors();
-          if (flowAlbumId) setAlbumId(flowAlbumId);
-          setMode(view);
-          setRemembering(false);
+          navigate({ kind: 'studio', albumId: flowAlbumId ?? (albumId || null), view });
         }}
       />
     );
   }
 
+
+  const menu = [
+    {
+      label: 'Remember one memory',
+      onSelect: () => navigate({ kind: 'share', into: albumId || null }),
+    },
+    { label: 'Albums and timeline', onSelect: () => setMode('timeline'), current: mode === 'timeline' },
+    { label: 'Screenplay', onSelect: () => setMode('screenplay'), current: mode === 'screenplay' },
+    { label: 'Between the memories', onSelect: () => setMode('session'), current: mode === 'session' },
+  ];
+
   return (
-    <main className="min-h-screen bg-[#0b0d12] text-[#f5f1e8]">
-      <div className="studio-shell mx-auto min-h-screen max-w-[1800px] lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className={`fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-white/8 bg-[#0d1017]/98 px-5 py-6 backdrop-blur-xl transition-transform lg:static lg:w-auto lg:translate-x-0 ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-          <div className="flex items-center justify-between px-1">
-            <BrandMark />
-            <button className="icon-button lg:hidden" onClick={() => setMobileNavOpen(false)} aria-label="Close albums"><X size={17} /></button>
+    <main className="haze haze-studio">
+      <DreamSky calm />
+      <HazeHeader onHome={() => navigate({ kind: 'share', into: null })} items={menu} />
+
+      {activeError && !writingScreenplay && !memoryToDelete ? (
+        <div role="alert" className="haze-alert mb-6">
+          <span>{activeError.message}</span>
+          <button onClick={clearErrors} aria-label="Dismiss error"><X size={15} /></button>
+        </div>
+      ) : null}
+
+      {noAlbums ? (
+        <div className="grid min-h-[70vh] place-items-center px-5 text-center">
+          <div className="haze-in">
+            <p className="font-serif text-3xl">No albums yet</p>
+            <p className="mt-3 text-sm text-[var(--haze-soft)]">An album gathers memories that belong together.</p>
+            <button onClick={() => setAlbumComposerOpen(true)} className="haze-button mt-8">New album</button>
           </div>
-
-          <div className="mt-10 flex items-center justify-between px-2">
-            <p className="eyebrow">Albums</p>
-            <button className="icon-button !size-8" onClick={() => setAlbumComposerOpen(true)} aria-label="Create album"><Plus size={15} /></button>
-          </div>
-          <div className="mt-4 space-y-2">
-            {(albumsQuery.data ?? [{ ...demoAlbum, memoryCount: demoAlbum.memories.length }]).map((summary) => (
-              <div key={summary.id} className="group relative">
-                <button
-                  onClick={() => {
-                    selectAlbum(summary.id);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`w-full rounded-2xl border p-4 pr-11 text-left transition ${summary.id === albumId ? 'border-amber-100/15 bg-white/[0.055]' : 'border-transparent hover:bg-white/[0.035]'}`}
-                >
-                  <span className="block font-serif text-[0.98rem] leading-5 text-white/90">{summary.title}</span>
-                  <span className="mt-2 flex items-center gap-2 text-[0.67rem] uppercase tracking-[0.11em] text-white/30"><Layers3 size={12} />{summary.memoryCount} memories</span>
-                </button>
-                {albumsQuery.data ? (
-                  <button
-                    onClick={() => setAlbumToDelete(summary)}
-                    aria-label={`Delete ${summary.title}`}
-                    className="absolute right-2 top-3 grid size-8 place-items-center rounded-full text-white/30 transition hover:bg-rose-300/10 hover:text-rose-200 focus-visible:opacity-100 lg:opacity-0 lg:group-hover:opacity-100"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                ) : null}
-              </div>
-            ))}
-          </div>
-
-          <button onClick={() => setAlbumComposerOpen(true)} className="mt-5 flex items-center justify-center gap-2 rounded-2xl border border-dashed border-white/12 px-4 py-3 text-xs text-white/45 transition hover:border-amber-100/25 hover:text-amber-50"><Plus size={14} />New album</button>
-
-          <p className="mt-auto px-2 text-xs leading-5 text-white/28">Albums hold memories. The director asks about them, and the timeline order shapes every screenplay.</p>
-        </aside>
-
-        <section className="min-w-0">
-          <header className="sticky top-0 z-30 flex min-h-20 items-center justify-between gap-4 border-b border-white/7 bg-[#0b0d12]/88 px-4 py-3 backdrop-blur-xl md:px-8 xl:px-10">
-            <div className="flex min-w-0 items-center gap-4">
-              <button className="icon-button shrink-0 lg:hidden" onClick={() => setMobileNavOpen(true)} aria-label="Open albums"><Menu size={17} /></button>
-              <div className="min-w-0">
-                <p className="eyebrow">{MODE_LABELS[mode]}</p>
-                <p className="mt-1 truncate font-serif text-base text-white/85">{album?.title ?? 'Loading album…'}</p>
-              </div>
-            </div>
-
-            <div className="rounded-full border border-white/10 bg-black/20 p-1 sm:flex" role="tablist" aria-label="Album view">
-              <ModeButton active={false} onClick={() => setRemembering(true)} icon={<Feather size={14} />} label="Remember one" />
-              <ModeButton active={mode === 'session'} onClick={() => setMode('session')} icon={<Sparkles size={14} />} label="Questions" />
-              <ModeButton active={mode === 'timeline'} onClick={() => setMode('timeline')} icon={<CalendarDays size={14} />} label="Timeline" />
-              <ModeButton active={mode === 'screenplay'} onClick={() => setMode('screenplay')} icon={<Clapperboard size={14} />} label="Screenplay" />
-            </div>
-
-            <button onClick={() => setMemoryComposer('new')} disabled={!album} className="studio-button studio-button-light"><Plus size={15} /><span className="hidden sm:inline">Add memory</span></button>
-          </header>
-
-          {activeError ? (
-            <div role="alert" className="mx-4 mt-4 flex items-start justify-between gap-4 rounded-xl border border-rose-300/20 bg-rose-300/8 px-4 py-3 text-sm text-rose-100 md:mx-8 xl:mx-10">
-              <span>{activeError.message}</span>
-              <button className="shrink-0 text-rose-100/60 transition hover:text-rose-100" onClick={clearErrors} aria-label="Dismiss error"><X size={15} /></button>
-            </div>
+        </div>
+      ) : (
+        <>
+          {/* The shelf belongs to the album page; the pages below an album show breadcrumbs instead. */}
+          {mode === 'timeline' ? (
+            <AlbumShelf
+              albums={albumsQuery.data ?? [{ ...demoAlbum, memoryCount: demoAlbum.memories.length }]}
+              currentId={albumId}
+              onSelect={selectAlbum}
+              onNew={() => setAlbumComposerOpen(true)}
+              onDelete={albumsQuery.data ? setAlbumToDelete : null}
+            />
           ) : null}
-
-          {noAlbums ? (
-            <div className="grid min-h-[70vh] place-items-center px-4 text-center">
-              <div>
-                <p className="font-serif text-2xl text-white/80">No albums yet</p>
-                <p className="mt-3 text-sm text-white/40">Start an album to collect memories for a screenplay.</p>
-                <button onClick={() => setAlbumComposerOpen(true)} className="studio-button studio-button-gold mt-6"><Plus size={15} />New album</button>
-              </div>
-            </div>
-          ) : !album ? (
-            <div className="grid min-h-[70vh] place-items-center text-white/40"><LoaderCircle className="animate-spin" /></div>
+          {!album ? (
+            <div className="grid min-h-[60vh] place-items-center text-[var(--haze-soft)]"><LoaderCircle className="animate-spin" aria-label="Loading" /></div>
           ) : mode === 'session' ? (
             <SessionView
               album={album}
@@ -374,7 +376,8 @@ export function NarrativeStudio() {
               onSkip={(noteId) => void handleSkip(noteId).catch(ignore)}
               onTellMemory={() => setQuickCaptureOpen(true)}
               onStartFromPhoto={(photo) => void handleStartFromPhoto(photo).catch(ignore)}
-              onGenerate={() => void handleGenerateScreenplay().catch(ignore)}
+              onGenerate={openWriteScreenplay}
+              onOpenAlbum={() => setMode('timeline')}
             />
           ) : mode === 'timeline' ? (
             <TimelineView
@@ -384,11 +387,27 @@ export function NarrativeStudio() {
               setDraggedMemoryId={setDraggedMemoryId}
               onDrop={(id) => void dropMemory(id).catch(ignore)}
               onMove={(id, direction) => void moveMemory(id, direction).catch(ignore)}
+              openMemoryId={route.kind === 'studio' ? (route.memoryId ?? null) : null}
+              onToggleMemory={(memoryId) =>
+                navigate({ kind: 'studio', albumId: album.id, view: 'timeline', ...(memoryId ? { memoryId } : {}) }, { replace: true, scroll: false })
+              }
               onEdit={setMemoryComposer}
+              onEditAnswer={handleEditAnswer}
+              onRewriteNotebook={(memoryId) => void handleRewriteNotebook(memoryId).catch(ignore)}
+              rewritingNotebookId={buildNotebook.isPending ? (buildNotebook.variables?.memoryId ?? null) : null}
+              onRetellStory={(memoryId) => void handleRetellStory(memoryId).catch(ignore)}
+              retellingStoryId={tellStory.isPending ? (tellStory.variables?.memoryId ?? null) : null}
+              onDelete={(memory) => {
+                deleteMemory.reset();
+                setMemoryToDelete(memory);
+              }}
+              onOpenMemory={(memoryId, stage) => {
+                clearErrors();
+                setPickedAlbumId(album.id);
+                navigate({ kind: 'memory', albumId: album.id, memoryId, stage });
+              }}
               onAdd={() => setMemoryComposer('new')}
-              onGenerate={() => void handleGenerateScreenplay().catch(ignore)}
-              directorIntent={directorIntent}
-              onDirectorIntentChange={setDirectorIntent}
+              onGenerate={openWriteScreenplay}
               onOpenSession={() => setMode('session')}
               generating={generateScreenplay.isPending}
             />
@@ -397,16 +416,29 @@ export function NarrativeStudio() {
               key={`${album.id}-${album.screenplay?.id ?? 'none'}`}
               album={album}
               stale={screenplayStale}
-              onGenerate={() => void handleGenerateScreenplay().catch(ignore)}
+              onGenerate={openWriteScreenplay}
               generating={generateScreenplay.isPending}
               onBack={() => setMode('timeline')}
               onReviewLine={handleReviewLine}
               reviewing={reviewLine.isPending}
             />
           )}
-        </section>
-      </div>
+        </>
+      )}
 
+      {writingScreenplay && album ? (
+        <WriteScreenplayDialog
+          again={Boolean(album.screenplay)}
+          memoryCount={orderedMemories.length}
+          pending={generateScreenplay.isPending}
+          error={generateScreenplay.error?.message ?? null}
+          onClose={() => {
+            generateScreenplay.reset();
+            setWritingScreenplay(false);
+          }}
+          onWrite={(intent) => void handleGenerateScreenplay(intent).catch(ignore)}
+        />
+      ) : null}
       {albumComposerOpen ? <AlbumComposer pending={createAlbum.isPending} onClose={() => setAlbumComposerOpen(false)} onSave={(input) => handleCreateAlbum(input).catch(ignore)} /> : null}
       {quickCaptureOpen ? (
         <QuickCapture
@@ -427,6 +459,19 @@ export function NarrativeStudio() {
             setAlbumToDelete(null);
           }}
           onConfirm={() => void handleDeleteAlbum(albumToDelete).catch(ignore)}
+        />
+      ) : null}
+      {memoryToDelete && album ? (
+        <DeleteMemoryDialog
+          album={album}
+          memory={memoryToDelete}
+          pending={deleteMemory.isPending}
+          error={deleteMemory.error?.message ?? null}
+          onClose={() => {
+            deleteMemory.reset();
+            setMemoryToDelete(null);
+          }}
+          onConfirm={() => void handleDeleteMemory(memoryToDelete).catch(ignore)}
         />
       ) : null}
       {memoryComposer && album ? (

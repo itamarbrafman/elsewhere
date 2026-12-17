@@ -24,12 +24,15 @@ import {
   buildNotebook,
   createAlbum,
   deleteAlbum,
+  deleteMemory,
   directAlbum,
   dismissDirectorNote,
   draftMemories,
+  editDirectorAnswer,
   generateScreenplay,
   getAlbum,
   listAlbums,
+  listRecentMemories,
   reorderMemories,
   reviewNotebookLine,
   reviewScreenplayLine,
@@ -51,11 +54,22 @@ export function useAlbum(albumId: string) {
   return useQuery({ queryKey: ['album', albumId], queryFn: () => getAlbum(albumId), enabled: Boolean(albumId) });
 }
 
+export function useRecentMemories() {
+  return useQuery({ queryKey: ['recent-memories'], queryFn: listRecentMemories });
+}
+
+/** Loads an album on demand (from the cache when it is there), for opening a memory that lives in another album. */
+export function useLoadAlbum() {
+  const queryClient = useQueryClient();
+  return (albumId: string) => queryClient.fetchQuery({ queryKey: ['album', albumId], queryFn: () => getAlbum(albumId) });
+}
+
 function useAlbumCommit() {
   const queryClient = useQueryClient();
   return (album: MemoryAlbum) => {
     queryClient.setQueryData(['album', album.id], album);
     void queryClient.invalidateQueries({ queryKey: ['albums'] });
+    void queryClient.invalidateQueries({ queryKey: ['recent-memories'] });
     return album;
   };
 }
@@ -82,6 +96,7 @@ export function useDeleteAlbum() {
       queryClient.setQueryData<AlbumSummary[]>(['albums'], (albums) => albums?.filter((album) => album.id !== albumId));
       queryClient.removeQueries({ queryKey: ['album', albumId] });
       void queryClient.invalidateQueries({ queryKey: ['albums'] });
+      void queryClient.invalidateQueries({ queryKey: ['recent-memories'] });
     },
   });
 }
@@ -103,6 +118,16 @@ export function useUpdateMemory() {
   return useMutation({
     mutationFn: ({ albumId, memoryId, input, expectedRevision }: AlbumChange & { memoryId: string; input: UpdateMemoryInput }) =>
       updateMemory(albumId, memoryId, input, expectedRevision),
+    onSuccess: commit,
+    onError: recover,
+  });
+}
+
+export function useDeleteMemory() {
+  const commit = useAlbumCommit();
+  const recover = useConflictRecovery();
+  return useMutation({
+    mutationFn: ({ albumId, memoryId, expectedRevision }: AlbumChange & { memoryId: string }) => deleteMemory(albumId, memoryId, expectedRevision),
     onSuccess: commit,
     onError: recover,
   });
@@ -135,6 +160,17 @@ export function useAnswerDirectorNote() {
   return useMutation({
     mutationFn: ({ albumId, noteId, input, expectedRevision }: AlbumChange & { noteId: string; input: AnswerDirectorNoteInput }) =>
       answerDirectorNote(albumId, noteId, input, expectedRevision),
+    onSuccess: commit,
+    onError: recover,
+  });
+}
+
+export function useEditDirectorAnswer() {
+  const commit = useAlbumCommit();
+  const recover = useConflictRecovery();
+  return useMutation({
+    mutationFn: ({ albumId, noteId, response, expectedRevision }: AlbumChange & { noteId: string; response: string }) =>
+      editDirectorAnswer(albumId, noteId, { response }, expectedRevision),
     onSuccess: commit,
     onError: recover,
   });

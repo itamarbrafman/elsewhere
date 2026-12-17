@@ -58,7 +58,7 @@ export function QuestionStep({
               }
             }}
             rows={3}
-            className="haze-input mt-8 text-lg"
+            className="haze-input mt-8 text-center text-lg"
             autoFocus
           />
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -71,7 +71,11 @@ export function QuestionStep({
         <p className="haze-breathe mt-16 text-center font-serif text-xl italic text-[var(--haze-soft)]" role="status">The director is listening…</p>
       ) : resting ? (
         <p className="haze-in mt-16 text-center font-serif text-2xl">That&rsquo;s a lot to have remembered.</p>
-      ) : null}
+      ) : (
+        <div className="haze-in mt-16 text-center">
+          <button className="haze-button" onClick={onKeepGoing}>Ask me another question</button>
+        </div>
+      )}
 
       {offerNotebook || resting ? (
         <div className="haze-in mt-14 flex flex-col items-center gap-3">

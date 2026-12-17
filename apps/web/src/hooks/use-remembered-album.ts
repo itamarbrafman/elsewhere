@@ -1,0 +1,34 @@
+'use client';
+
+import { useSyncExternalStore } from 'react';
+
+const KEY = 'elsewhere.album';
+const listeners = new Set<() => void>();
+
+function read(): string | null {
+  try {
+    return window.localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The album the person last chose to keep memories in, remembered in this browser across reloads. */
+export function useRememberedAlbum(): [string | null, (albumId: string | null) => void] {
+  const albumId = useSyncExternalStore(subscribe, read, () => null);
+  function remember(next: string | null) {
+    try {
+      if (next) window.localStorage.setItem(KEY, next);
+      else window.localStorage.removeItem(KEY);
+    } catch {
+      // Private windows can refuse storage; the choice then lasts only for this visit.
+    }
+    listeners.forEach((listener) => listener());
+  }
+  return [albumId, remember];
+}

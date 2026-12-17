@@ -3,14 +3,19 @@ import { useReadAloud } from '@/hooks/use-read-aloud';
 
 export function StoryPage({
   story,
+  behind,
   stale,
   telling,
+  onRewrite,
   onTellAgain,
   onBack,
 }: {
   story: NotebookStory;
+  /** The notebook itself is behind what was remembered, so the story needs the notebook written again first. */
+  behind: boolean;
   stale: boolean;
   telling: boolean;
+  onRewrite: () => void;
   onTellAgain: () => void;
   onBack: () => void;
 }) {
@@ -20,9 +25,14 @@ export function StoryPage({
     <article className="mx-auto max-w-xl px-5 pb-24 pt-10 md:pt-16">
       <h1 className="haze-in text-center font-serif text-3xl leading-tight md:text-5xl">{story.title}</h1>
 
-      {stale ? (
+      {behind ? (
         <p className="haze-in mt-6 text-center text-sm text-[var(--haze-soft)]">
-          The notebook has changed since this was told.{' '}
+          You have remembered more since this was written.{' '}
+          <button className="haze-link" onClick={onRewrite} disabled={telling}>{telling ? 'Writing it again…' : 'Write it again'}</button>
+        </p>
+      ) : stale ? (
+        <p className="haze-in mt-6 text-center text-sm text-[var(--haze-soft)]">
+          You have remembered more since this was written.{' '}
           <button className="haze-link" onClick={onTellAgain} disabled={telling}>{telling ? 'Telling it again…' : 'Tell it again'}</button>
         </p>
       ) : null}

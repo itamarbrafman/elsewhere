@@ -10,8 +10,8 @@ Elsewhere is a director for one memory at a time. You share a memory in a line o
 - **Corrections without forms:** tap a line for *Not quite* (one director question about that line; your answer replaces it and becomes source material) or *Remove* (the line dissolves, and nothing ever brings it back). Imagined lines also offer *That's true*. Tap a name to fix or remove it.
 - **The story:** about two minutes read aloud, built only from the notebook. Hazy stays hazy. Read-aloud uses an on-device voice only. A story is marked stale when its notebook changes.
 - **Screenplay export:** told from the notebooks in timeline order: a beat outline first, then dialogue per scene. A scene in which someone named on its memories never speaks is rejected and retried once. Lines are labelled remembered or imagined and can be kept, rewritten or corrected.
-- **Where a memory lives:** after you write a memory and press Begin, you're asked where it belongs: your scattered memories (the default "Memories" album), one of your albums, or a new album you name.
-- **Out of the way but still there:** albums, the drag-and-drop timeline, album-wide director questions, quick capture that splits a long account into memories, local photos (never sent to a model), and album deletion.
+- **Where a memory lives:** above the memory, "You can choose a memory album if you want." opens a choice of one of your albums or a new one you name. Without a choice, Begin keeps the memory with your scattered memories (the default "Memories" album). Opening Remember from an album in the menu starts with that album chosen.
+- **Out of the way but still there:** albums, a horizontal drag-and-drop timeline (each memory lit in the light the director sees it in), album-wide director questions, quick capture that splits a long account into memories, local photos (never sent to a model), and deleting an album or a single memory. An opened memory on the timeline links to its notebook and story.
 - **The hazy-memory feel:** warm paper by day and dusk at night, faint film grain, soft light leaks, text that fades in from a slight blur. Imagined lines are faint, italic and drift slightly; corrected lines sharpen. `prefers-reduced-motion` turns the motion off.
 - Revisions everywhere: every source change increments `album.revision` and every change sends `If-Match`. Notebooks have their own revision, and stories and screenplays record the revisions they were told from.
 - Provider-neutral structured AI: Ollama (default, `gemma4:12b`), LM Studio, OpenAI, or deterministic demo mode, which runs the whole flow with canned questions, notebook and story.
@@ -53,7 +53,7 @@ curl http://localhost:4000/v1/ai/status
 - Output quality depends heavily on the model. This phase perfects everything around the model; the default stays `gemma4:12b`. Each director question, notebook, story and screenplay scene is a separate local call, so the screenplay export in particular can take several minutes.
 - The app has no Anthropic/Claude provider. Supported providers are OpenAI, Ollama, LM Studio, and demo mode.
 - Dictation uses the browser's speech recognition. The web app's `Permissions-Policy` header in `apps/web/next.config.ts` must allow `microphone=(self)` or Chrome refuses the mic.
-- Deleting an album does not remove its uploaded photo files from disk.
+- Deleting an album or a memory does not remove its uploaded photo files from disk.
 - Read-aloud only appears when the browser has an on-device voice.
 
 ## Main code surfaces

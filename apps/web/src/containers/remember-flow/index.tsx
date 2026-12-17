@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { LoaderCircle, Menu, X } from 'lucide-react';
+import { LoaderCircle, X } from 'lucide-react';
+import { DreamSky } from '@/components/common/dream-sky';
+import { HazeHeader } from '@/components/common/haze-header';
 import {
   MAX_SESSION_QUESTIONS,
   addMemoryInputSchema,
@@ -9,6 +11,7 @@ import {
   isStoryStale,
   type DirectorNote,
   type MemoryAlbum,
+  type RecentMemory,
 } from '@elsewhere/contracts';
 import {
   useAddMemory,
@@ -20,20 +23,22 @@ import {
   useBuildNotebook,
   useCreateAlbum,
   useDismissDirectorNote,
+  useLoadAlbum,
+  useRecentMemories,
   useReviewNotebookLine,
   useTellStory,
   useUpdateNotebookPerson,
 } from '@/hooks/use-narrative-studio';
-import { AlbumChoice, type AlbumChoiceValue } from './components/album-choice';
+import { MemoryBreadcrumbs } from './components/memory-breadcrumbs';
 import { NotebookPage } from './components/notebook-page';
 import { QuestionStep } from './components/question-step';
-import { ShareStep } from './components/share-step';
+import { ShareStep, type AlbumChoiceValue } from './components/share-step';
 import { StoryPage } from './components/story-page';
+import { navigate, type AppRoute, type MemoryStage, type StudioView } from '@/hooks/use-app-route';
 
 export const DEFAULT_ALBUM = { title: 'Memories', theme: 'Memories shared one at a time' };
 
-export type StudioView = 'timeline' | 'screenplay' | 'session';
-type Stage = 'questions' | 'notebook' | 'story';
+export type { StudioView } from '@/hooks/use-app-route';
 
 const SESSION_EXCLUDED = new Set<DirectorNote['approach']>(['correction', 'confirmation', 'not_quite']);
 
@@ -49,24 +54,28 @@ function titleFrom(text: string) {
 }
 
 export function RememberFlow({
-  albumId,
+  route,
+  albumId: defaultAlbumId,
   onAlbumChosen,
   onOpenStudio,
 }: {
+  route: Extract<AppRoute, { kind: 'share' | 'memory' }>;
   albumId: string | null;
   onAlbumChosen: (albumId: string) => void;
   onOpenStudio: (view: StudioView) => void;
 }) {
-  const [memoryId, setMemoryId] = useState<string | null>(null);
-  const [stage, setStage] = useState<Stage>('questions');
+  const open = route.kind === 'memory' ? route : null;
+  const memoryId = open?.memoryId ?? null;
+  const stage = open?.stage ?? 'questions';
+  const albumId = open?.albumId ?? defaultAlbumId;
+  // The album the person came from is chosen in advance, so they know where the memory will go.
+  const startIn = route.kind === 'share' ? route.into : null;
   const [keepGoing, setKeepGoing] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // The shared memory waits here while the person chooses which album it belongs to.
-  const [draft, setDraft] = useState<string | null>(null);
-  const [lastDraft, setLastDraft] = useState('');
 
   const albumQuery = useAlbum(albumId ?? '');
   const albumsQuery = useAlbums();
+  const recentQuery = useRecentMemories();
+  const loadAlbum = useLoadAlbum();
   const createAlbum = useCreateAlbum();
   const addMemory = useAddMemory();
   const askNext = useAskNextQuestion();
@@ -78,9 +87,12 @@ export function RememberFlow({
   const updatePerson = useUpdateNotebookPerson();
   const tellStory = useTellStory();
   const mutations = [createAlbum, addMemory, askNext, answer, dismiss, buildNotebook, reviewLine, answerNotQuite, updatePerson, tellStory];
-  const error = albumQuery.error ?? mutations.find((mutation) => mutation.error)?.error ?? null;
+  const [openError, setOpenError] = useState<Error | null>(null);
+  const error = albumQuery.error ?? openError ?? mutations.find((mutation) => mutation.error)?.error ?? null;
 
   const album = albumId ? (albumQuery.data ?? null) : null;
+  const shelves = (albumsQuery.data ?? []).filter((summary) => summary.title !== DEFAULT_ALBUM.title);
+  const startAlbum = albumsQuery.data?.find((summary) => summary.id === startIn) ?? null;
   const memory = album?.memories.find((item) => item.id === memoryId) ?? null;
   const notebook = album?.notebooks.find((item) => item.memoryId === memoryId) ?? null;
   const notes = album && memoryId ? sessionNotes(album, memoryId) : [];
@@ -88,6 +100,7 @@ export function RememberFlow({
   const answered = notes.filter((note) => note.status === 'answered').length;
 
   function clearErrors() {
+    setOpenError(null);
     for (const mutation of mutations) mutation.reset();
   }
 
@@ -95,27 +108,24 @@ export function RememberFlow({
     return askNext.mutateAsync({ albumId: target.id, memoryId: id, expectedRevision: target.revision });
   }
 
-  async function share(text: string, choice: AlbumChoiceValue) {
+  async function share(text: string, choice: AlbumChoiceValue | null) {
     clearErrors();
     const scattered = albumsQuery.data?.find((summary) => summary.title === DEFAULT_ALBUM.title);
     const defaultLogline = 'A chapter waiting to reveal its dramatic shape.';
     const target =
-      choice.kind === 'existing'
+      choice?.kind === 'existing'
         ? { id: choice.album.id, revision: choice.album.revision }
-        : choice.kind === 'scattered' && scattered
+        : !choice && scattered
           ? { id: scattered.id, revision: scattered.revision }
           : await createAlbum.mutateAsync(
-              choice.kind === 'new' ? { title: choice.title, theme: choice.title, logline: defaultLogline } : { ...DEFAULT_ALBUM, logline: defaultLogline },
+              choice ? { title: choice.title.trim(), theme: choice.title.trim(), logline: defaultLogline } : { ...DEFAULT_ALBUM, logline: defaultLogline },
             );
     const input = addMemoryInputSchema.parse({ title: titleFrom(text), sourceText: text });
     const updated = await addMemory.mutateAsync({ albumId: target.id, expectedRevision: target.revision, input });
     onAlbumChosen(updated.id);
     const added = [...updated.memories].sort((left, right) => right.createdAt.localeCompare(left.createdAt))[0]!;
-    setDraft(null);
-    setLastDraft('');
-    setMemoryId(added.id);
-    setStage('questions');
     setKeepGoing(false);
+    navigate({ kind: 'memory', albumId: updated.id, memoryId: added.id, stage: 'questions' });
     await ask(updated, added.id);
   }
 
@@ -145,7 +155,7 @@ export function RememberFlow({
     if (!notebook || isNotebookBehind(album, notebook)) {
       await buildNotebook.mutateAsync({ albumId: album.id, memoryId, expectedRevision: album.revision });
     }
-    setStage('notebook');
+    go('notebook');
   }
 
   async function rewriteNotebook() {
@@ -160,7 +170,15 @@ export function RememberFlow({
     if (!notebook.story || isStoryStale(notebook)) {
       await tellStory.mutateAsync({ albumId: album.id, memoryId, expectedRevision: album.revision });
     }
-    setStage('story');
+    go('story');
+  }
+
+  // The notebook is behind what was remembered: write it again, then tell the story from the new notebook.
+  async function rewriteStory() {
+    if (!album || !memoryId) return;
+    clearErrors();
+    const updated = await buildNotebook.mutateAsync({ albumId: album.id, memoryId, expectedRevision: album.revision });
+    await tellStory.mutateAsync({ albumId: updated.id, memoryId, expectedRevision: updated.revision });
   }
 
   async function retellStory() {
@@ -169,22 +187,25 @@ export function RememberFlow({
     await tellStory.mutateAsync({ albumId: album.id, memoryId, expectedRevision: album.revision });
   }
 
-  function openMemory(id: string) {
+  async function openMemory(recent: RecentMemory) {
     clearErrors();
-    setMemoryId(id);
+    const target = recent.albumId === album?.id ? album : await loadAlbum(recent.albumId);
+    onAlbumChosen(target.id);
+    const hasNotebook = target.notebooks.some((item) => item.memoryId === recent.memoryId);
     setKeepGoing(false);
-    setStage(album?.notebooks.some((item) => item.memoryId === id) ? 'notebook' : 'questions');
-    const target = album;
-    if (target && !target.notebooks.some((item) => item.memoryId === id) && !sessionNotes(target, id).some((note) => note.status === 'open')) {
-      void ask(target, id).catch(() => undefined);
+    navigate({ kind: 'memory', albumId: target.id, memoryId: recent.memoryId, stage: hasNotebook ? 'notebook' : 'questions' });
+    if (!hasNotebook && !sessionNotes(target, recent.memoryId).some((note) => note.status === 'open')) {
+      await ask(target, recent.memoryId);
     }
+  }
+
+  function go(next: MemoryStage) {
+    if (album && memoryId) navigate({ kind: 'memory', albumId: album.id, memoryId, stage: next });
   }
 
   function startOver() {
     clearErrors();
-    setDraft(null);
-    setMemoryId(null);
-    setStage('questions');
+    navigate({ kind: 'share', into: null });
   }
 
   const ignore = () => undefined;
@@ -195,20 +216,16 @@ export function RememberFlow({
   };
 
   return (
-    <main className="haze">
-      <header className="relative z-20 flex items-center justify-between px-5 py-5 md:px-8">
-        <button className="haze-wordmark" onClick={startOver}>Elsewhere</button>
-        <button className="haze-icon" onClick={() => setMenuOpen(!menuOpen)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
-          {menuOpen ? <X size={18} /> : <Menu size={18} />}
-        </button>
-        {menuOpen ? (
-          <nav className="haze-menu haze-in" aria-label="More">
-            <button onClick={() => onOpenStudio('timeline')}>Albums and timeline</button>
-            <button onClick={() => onOpenStudio('screenplay')}>Screenplay</button>
-            <button onClick={() => onOpenStudio('session')}>Questions across an album</button>
-          </nav>
-        ) : null}
-      </header>
+    <main className={memory ? 'haze haze-studio' : 'haze'}>
+      {memory ? <DreamSky calm /> : null}
+      <HazeHeader
+        onHome={startOver}
+        items={[
+          { label: 'Albums and timeline', onSelect: () => onOpenStudio('timeline') },
+          { label: 'Screenplay', onSelect: () => onOpenStudio('screenplay') },
+          { label: 'Between the memories', onSelect: () => onOpenStudio('session') },
+        ]}
+      />
 
       {error ? (
         <div role="alert" className="haze-alert">
@@ -217,32 +234,29 @@ export function RememberFlow({
         </div>
       ) : null}
 
+      {album && memory ? <MemoryBreadcrumbs album={album} memory={memory} stage={stage} /> : null}
+
       {albumId && albumQuery.isPending ? (
         <div className="grid min-h-[60vh] place-items-center text-[var(--haze-soft)]"><LoaderCircle className="animate-spin" aria-label="Loading" /></div>
-      ) : !memory && draft !== null ? (
-        <AlbumChoice
-          albums={(albumsQuery.data ?? []).filter((summary) => summary.title !== DEFAULT_ALBUM.title)}
-          pending={createAlbum.isPending || addMemory.isPending || askNext.isPending}
-          onChoose={(choice) => void share(draft, choice).catch(ignore)}
-          onBack={() => {
-            setLastDraft(draft);
-            setDraft(null);
-          }}
-        />
       ) : !memory ? (
         <ShareStep
-          initialText={lastDraft}
-          earlier={[...(album?.memories ?? [])].sort((left, right) => right.createdAt.localeCompare(left.createdAt))}
-          onShare={setDraft}
-          onOpen={openMemory}
+          key={startIn ?? 'none'}
+          initialChoice={startAlbum && startAlbum.title !== DEFAULT_ALBUM.title ? { kind: 'existing', album: startAlbum } : null}
+          albums={shelves}
+          earlier={recentQuery.data ?? []}
+          pending={createAlbum.isPending || addMemory.isPending || askNext.isPending}
+          onShare={(text, choice) => void share(text, choice).catch(ignore)}
+          onOpen={(recent) => void openMemory(recent).catch((cause: Error) => setOpenError(cause))}
         />
       ) : stage === 'story' && notebook?.story ? (
         <StoryPage
           story={notebook.story}
+          behind={album ? isNotebookBehind(album, notebook) : false}
           stale={isStoryStale(notebook)}
-          telling={tellStory.isPending}
+          telling={buildNotebook.isPending || tellStory.isPending}
+          onRewrite={() => void rewriteStory().catch(ignore)}
           onTellAgain={() => void retellStory().catch(ignore)}
-          onBack={() => setStage('notebook')}
+          onBack={() => go('notebook')}
         />
       ) : stage !== 'questions' && notebook && album ? (
         <NotebookPage
@@ -259,7 +273,7 @@ export function RememberFlow({
           onTellStory={() => void showStory().catch(ignore)}
           onRewrite={() => void rewriteNotebook().catch(ignore)}
           onKeepRemembering={() => {
-            setStage('questions');
+            go('questions');
             setKeepGoing(true);
             if (!question) void ask(album, memory.id).catch(ignore);
           }}

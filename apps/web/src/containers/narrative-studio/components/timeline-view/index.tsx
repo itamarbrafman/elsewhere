@@ -1,7 +1,22 @@
-import { ArrowDown, ArrowUp, CalendarDays, Clapperboard, GripVertical, LoaderCircle, MapPin, Plus, Sparkles } from 'lucide-react';
-import { type AlbumMemory, type MemoryAlbum } from '@elsewhere/contracts';
-import { AnalysisPanel } from '../analysis-panel';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clapperboard, Feather, LoaderCircle, MapPin, MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { isAlbumQuestion, isEditableAnswer, isNotebookBehind, isStoryStale, memoryLightingFor, type AlbumMemory, type DirectorNote, type MemoryAlbum } from '@elsewhere/contracts';
+import { DirectorInvitation } from '../director-invitation';
 import { MemoryPhoto, PhotoReference } from '../studio-ui';
+import { SunriseTitle } from '@/components/common/sunrise-title';
+import type { MemoryStage } from '@/hooks/use-app-route';
+
+type MemoryActions = {
+  onMove: (id: string, direction: -1 | 1) => void;
+  onEdit: (memory: AlbumMemory) => void;
+  onDelete: (memory: AlbumMemory) => void;
+  onOpenMemory: (memoryId: string, stage: MemoryStage) => void;
+  onEditAnswer: (noteId: string, response: string) => Promise<void>;
+  onRewriteNotebook: (memoryId: string) => void;
+  rewritingNotebookId: string | null;
+  onRetellStory: (memoryId: string) => void;
+  retellingStoryId: string | null;
+};
 
 export function TimelineView({
   album,
@@ -9,138 +24,378 @@ export function TimelineView({
   draggedMemoryId,
   setDraggedMemoryId,
   onDrop,
+  openMemoryId,
+  onToggleMemory,
   onMove,
   onEdit,
+  onDelete,
+  onOpenMemory,
+  onEditAnswer,
+  onRewriteNotebook,
+  rewritingNotebookId,
+  onRetellStory,
+  retellingStoryId,
   onAdd,
   onGenerate,
-  directorIntent,
-  onDirectorIntentChange,
   onOpenSession,
   generating,
-}: {
+}: MemoryActions & {
   album: MemoryAlbum;
   memories: AlbumMemory[];
   draggedMemoryId: string | null;
   setDraggedMemoryId: (id: string | null) => void;
   onDrop: (id: string) => void;
-  onMove: (id: string, direction: -1 | 1) => void;
-  onEdit: (memory: AlbumMemory) => void;
+  openMemoryId: string | null;
+  onToggleMemory: (memoryId: string | null) => void;
   onAdd: () => void;
   onGenerate: () => void;
-  directorIntent: string;
-  onDirectorIntentChange: (value: string) => void;
   onOpenSession: () => void;
   generating: boolean;
 }) {
-  const openQuestions = album.directorNotes.filter((note) => note.status === 'open').length;
-
   return (
-    <div className="mx-auto max-w-5xl p-4 md:p-8 xl:p-10">
-      <section className="rounded-[2rem] border border-white/9 bg-[#11151d]/80 p-6 md:p-8">
+    <div className="haze-in mx-auto max-w-5xl px-5 pb-24 pt-8">
+      <section className="haze-card p-6 md:p-8">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <p className="eyebrow">{memories.length} memories · timeline cut {album.revision}</p>
-            <h1 className="mt-3 font-serif text-3xl leading-tight md:text-5xl">{album.title}</h1>
-            <p className="mt-4 text-sm leading-7 text-white/45 md:text-base">{album.theme}</p>
+            <p className="eyebrow">{memories.length} {memories.length === 1 ? 'memory' : 'memories'}</p>
+            <SunriseTitle text={album.title} className="mt-3 font-serif text-3xl leading-tight md:text-5xl" />
+            <p className="mt-4 text-sm leading-7 text-[var(--haze-soft)] md:text-base">{album.theme}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={onAdd} className="studio-button"><Plus size={15} />Add memory</button>
             <button onClick={onGenerate} disabled={memories.length < 2 || generating} className="studio-button studio-button-gold">
               {generating ? <LoaderCircle size={15} className="animate-spin" /> : <Clapperboard size={15} />}
-              {generating ? 'Building screenplay…' : album.screenplay ? 'Rebuild screenplay' : 'Generate screenplay'}
+              {generating ? 'Writing the screenplay…' : album.screenplay ? 'Write the screenplay again' : 'Write the screenplay'}
             </button>
           </div>
         </div>
-        <p className="mt-6 border-t border-white/8 pt-5 text-xs leading-5 text-white/30">Drag memories or use the arrows to change their order. The screenplay is built from this sequence, from top to bottom. Director answers add supporting detail without changing that order.</p>
-        <details className="mt-4 rounded-2xl border border-white/8 bg-black/10 p-4">
-          <summary className="cursor-pointer text-xs uppercase tracking-[0.12em] text-white/42">Optional director intention for the next build</summary>
-          <textarea
-            className="studio-input mt-4 resize-y text-sm leading-6"
-            rows={2}
-            maxLength={1_000}
-            value={directorIntent}
-            onChange={(event) => onDirectorIntentChange(event.target.value)}
-            placeholder="How should this cut feel? For example: let it start as a comedy and end in quiet."
-            aria-label="Director intention"
-          />
-          <p className="mt-2 text-xs leading-5 text-white/28">This shapes tone and framing only. It never adds events that are not in your memories.</p>
-        </details>
       </section>
 
       {memories.length ? (
-        <button onClick={onOpenSession} className="mt-6 flex w-full items-center justify-between gap-4 rounded-2xl border border-amber-100/12 bg-amber-100/[0.04] px-5 py-4 text-left text-sm text-white/60 transition hover:border-amber-100/25">
-          <span className="flex items-center gap-3"><Sparkles size={15} className="text-amber-100/60" />{openQuestions ? `The director has ${openQuestions} ${openQuestions === 1 ? 'question' : 'questions'} for you.` : 'Let the director ask you about these memories.'}</span>
-          <span className="text-xs uppercase tracking-[0.12em] text-amber-100/60">Remember →</span>
-        </button>
-      ) : null}
-
-      {album.analysis ? <AnalysisPanel album={album} analysis={album.analysis} /> : null}
-
-      {memories.length ? (
-        <section className="relative mt-8 space-y-4 before:absolute before:bottom-8 before:left-[1.12rem] before:top-8 before:w-px before:bg-white/10 md:before:left-[2rem]">
-          {memories.map((memory, index) => (
-            <article
-              key={memory.id}
-              draggable
-              onDragStart={() => setDraggedMemoryId(memory.id)}
-              onDragEnd={() => setDraggedMemoryId(null)}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => onDrop(memory.id)}
-              className={`memory-card relative grid gap-4 rounded-3xl border bg-[#131821] p-5 transition md:grid-cols-[48px_minmax(0,1fr)_auto] md:p-6 ${draggedMemoryId === memory.id ? 'border-amber-200/35 opacity-55' : 'border-white/9 hover:border-white/16'}`}
-            >
-              <div className="relative z-10 grid size-9 place-items-center rounded-full border border-white/12 bg-[#161c26] font-serif text-sm text-amber-100/70 md:size-12">{index + 1}</div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-3">
-                  <h2 className="font-serif text-xl text-white/92 md:text-2xl">{memory.title}</h2>
-                  {memory.occurredOn ? <span className="text-xs text-white/30">{memory.occurredOn}</span> : null}
-                </div>
-                {memory.photoId ? <MemoryPhoto photoId={memory.photoId} className="mt-3 max-h-48" /> : null}
-                <p className="mt-3 whitespace-pre-line text-sm leading-6 text-white/48">{memory.sourceText}</p>
-                <AddedDetails album={album} memoryId={memory.id} />
-
-                {memory.sensoryDetails.length ? <div className="mt-4 flex flex-wrap gap-2">{memory.sensoryDetails.map((detail) => <span key={detail} className="rounded-full border border-white/8 bg-white/[0.03] px-3 py-1 text-xs text-white/38">{detail}</span>)}</div> : null}
-                {memory.emotionalContext ? <p className="mt-4 border-l border-amber-100/20 pl-3 font-serif text-sm italic leading-6 text-amber-50/55">{memory.emotionalContext}</p> : null}
-
-                <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-white/30">
-                  {memory.location ? <span className="flex items-center gap-2"><MapPin size={13} />{memory.location}</span> : null}
-                  {memory.timeLabel ? <span className="flex items-center gap-2"><CalendarDays size={13} />{memory.timeLabel}</span> : null}
-                  {memory.photoReference ? <PhotoReference value={memory.photoReference} /> : null}
-                </div>
-              </div>
-              <div className="flex items-start justify-between gap-2 md:flex-col md:items-end">
-                <GripVertical size={18} className="cursor-grab text-white/22" aria-label="Drag memory" />
-                <div className="flex gap-1">
-                  <button onClick={() => onMove(memory.id, -1)} disabled={index === 0} className="icon-button !size-8 disabled:opacity-20" aria-label="Move memory earlier"><ArrowUp size={14} /></button>
-                  <button onClick={() => onMove(memory.id, 1)} disabled={index === memories.length - 1} className="icon-button !size-8 disabled:opacity-20" aria-label="Move memory later"><ArrowDown size={14} /></button>
-                </div>
-                <button onClick={() => onEdit(memory)} className="text-xs text-white/38 transition hover:text-white">Edit</button>
-              </div>
-            </article>
-          ))}
-        </section>
+        <>
+          <DirectorInvitation album={album} onOpenSession={onOpenSession} />
+          <MemoryTimeline
+            album={album}
+            memories={memories}
+            draggedMemoryId={draggedMemoryId}
+            setDraggedMemoryId={setDraggedMemoryId}
+            onDrop={onDrop}
+            openId={openMemoryId}
+            onToggle={onToggleMemory}
+            onMove={onMove}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onOpenMemory={onOpenMemory}
+            onEditAnswer={onEditAnswer}
+            onRewriteNotebook={onRewriteNotebook}
+            rewritingNotebookId={rewritingNotebookId}
+            onRetellStory={onRetellStory}
+            retellingStoryId={retellingStoryId}
+          />
+        </>
       ) : (
-        <button onClick={onAdd} className="mt-8 grid min-h-72 w-full place-items-center rounded-[2rem] border border-dashed border-white/12 bg-white/[0.02] p-8 text-center">
-          <span><Plus className="mx-auto text-amber-100/55" /><span className="mt-4 block font-serif text-2xl">Add the first memory</span><span className="mt-2 block text-sm text-white/38">It will become the first point on this album’s timeline.</span></span>
-        </button>
+        <section className="mt-20 text-center">
+          <p className="font-serif text-2xl italic text-[var(--haze-soft)]">No memories here yet.</p>
+          <p className="mt-2 text-sm text-[var(--haze-soft)]">The first one becomes the first point on this album’s timeline.</p>
+          <button onClick={onAdd} className="studio-button studio-button-gold mt-8"><Plus size={15} />Add the first memory</button>
+        </section>
       )}
     </div>
   );
 }
 
+/**
+ * The album as a historical timeline: memories as points along one line, in order. Hovering a point lights it in the
+ * light the director sees it in and shows its secondary title; choosing it fades the whole memory in below the line.
+ */
+function MemoryTimeline({
+  album,
+  memories,
+  draggedMemoryId,
+  setDraggedMemoryId,
+  onDrop,
+  openId,
+  onToggle,
+  onMove,
+  onEdit,
+  onDelete,
+  onOpenMemory,
+  onEditAnswer,
+  onRewriteNotebook,
+  rewritingNotebookId,
+  onRetellStory,
+  retellingStoryId,
+}: MemoryActions & {
+  album: MemoryAlbum;
+  memories: AlbumMemory[];
+  draggedMemoryId: string | null;
+  setDraggedMemoryId: (id: string | null) => void;
+  onDrop: (id: string) => void;
+  openId: string | null;
+  onToggle: (memoryId: string | null) => void;
+}) {
+  const detailRef = useRef<HTMLDivElement>(null);
+  const arrivedOpen = useRef(openId !== null);
+  // Arriving with a memory already open (back from its notebook or story) brings it into view once.
+  useEffect(() => {
+    if (!arrivedOpen.current) return;
+    arrivedOpen.current = false;
+    detailRef.current?.scrollIntoView({ block: 'start' });
+  }, []);
+  const openIndex = memories.findIndex((memory) => memory.id === openId);
+  const open = memories[openIndex] ?? null;
+
+  return (
+    <section className="mt-16" aria-label="Memories">
+      <div className="memory-timeline">
+        <ol className="memory-timeline-line" aria-label="Memory timeline">
+          {memories.map((memory) => {
+            const lighting = memoryLightingFor(album, memory);
+            return (
+              <li
+                key={memory.id}
+                data-light={lighting.light}
+                data-open={memory.id === openId}
+                data-dragging={memory.id === draggedMemoryId}
+                className="memory-stop"
+                draggable
+                onDragStart={() => setDraggedMemoryId(memory.id)}
+                onDragEnd={() => setDraggedMemoryId(null)}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={() => onDrop(memory.id)}
+              >
+                <button
+                  className="memory-stop-button"
+                  aria-label={memory.title}
+                  aria-expanded={memory.id === openId}
+                  aria-controls="timeline-memory"
+                  onClick={() => onToggle(memory.id === openId ? null : memory.id)}
+                >
+                  <span className="memory-stop-date">{memory.occurredOn ?? memory.timeLabel ?? ' '}</span>
+                  <span className="memory-stop-dot" aria-hidden="true" />
+                  <span className="memory-stop-title">{memory.title}</span>
+                  {lighting.subtitle ? <span className="memory-stop-subtitle">{lighting.subtitle}</span> : null}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      <p className="mt-4 text-center text-xs text-[var(--haze-soft)]">Drag a memory along the line to change the order. The screenplay follows it from left to right.</p>
+
+      <div id="timeline-memory" ref={detailRef} className="scroll-mt-8" aria-live="polite">
+        {open ? (
+          <MemoryDetail
+            key={open.id}
+            album={album}
+            memory={open}
+            index={openIndex}
+            count={memories.length}
+            onMove={onMove}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onOpenMemory={onOpenMemory}
+            onEditAnswer={onEditAnswer}
+            onRewriteNotebook={onRewriteNotebook}
+            rewritingNotebookId={rewritingNotebookId}
+            onRetellStory={onRetellStory}
+            retellingStoryId={retellingStoryId}
+          />
+        ) : (
+          <p className="mt-12 text-center font-serif text-lg italic text-[var(--haze-soft)]">Choose a memory on the timeline to open it.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function MemoryDetail({
+  album,
+  memory,
+  index,
+  count,
+  onMove,
+  onEdit,
+  onDelete,
+  onOpenMemory,
+  onEditAnswer,
+  onRewriteNotebook,
+  rewritingNotebookId,
+  onRetellStory,
+  retellingStoryId,
+}: MemoryActions & {
+  album: MemoryAlbum;
+  memory: AlbumMemory;
+  index: number;
+  count: number;
+}) {
+  const lighting = memoryLightingFor(album, memory);
+  const notebook = album.notebooks.find((item) => item.memoryId === memory.id);
+  const behind = notebook ? isNotebookBehind(album, notebook) : false;
+  const rewriting = rewritingNotebookId === memory.id;
+  // The story is told from the notebook: when the notebook itself is behind, writing it again comes first.
+  const storyBehind = Boolean(notebook && !behind && isStoryStale(notebook));
+  const retelling = retellingStoryId === memory.id;
+  return (
+    <article className="memory-detail haze-swap mx-auto mt-12 max-w-3xl" data-light={lighting.light}>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h2 className="memory-detail-title font-serif text-3xl md:text-4xl">{memory.title}</h2>
+        {memory.occurredOn ? <span className="text-sm text-[var(--haze-soft)]">{memory.occurredOn}</span> : null}
+      </div>
+      {lighting.subtitle ? <p className="mt-2 font-serif italic text-[var(--haze-soft)]">{lighting.subtitle}</p> : null}
+      {memory.photoId ? <MemoryPhoto photoId={memory.photoId} className="mt-5 max-h-64" /> : null}
+      <p className="mt-5 whitespace-pre-line leading-7 text-[var(--haze-ink)]">{memory.sourceText}</p>
+      <AddedDetails album={album} memoryId={memory.id} onEditAnswer={onEditAnswer} />
+
+      {memory.sensoryDetails.length ? <p className="haze-detail-line mt-5 text-sm leading-6">{memory.sensoryDetails.join(' · ')}</p> : null}
+      {memory.emotionalContext ? <p className="mt-5 border-l border-[var(--haze-line)] pl-3 font-serif text-sm italic leading-6 text-[var(--haze-accent)]">{memory.emotionalContext}</p> : null}
+
+      <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--haze-soft)]">
+        {memory.location ? <span className="flex items-center gap-2"><MapPin size={13} />{memory.location}</span> : null}
+        {memory.timeLabel ? <span className="flex items-center gap-2"><CalendarDays size={13} />{memory.timeLabel}</span> : null}
+        {memory.photoReference ? <PhotoReference value={memory.photoReference} /> : null}
+      </div>
+
+      {behind || storyBehind ? (
+        <p className="mt-8 text-center text-sm italic text-[var(--haze-soft)]">
+          You have remembered more since the {behind ? 'notebook' : 'story'} was written.
+        </p>
+      ) : null}
+      <div className={`${behind || storyBehind ? 'mt-3' : 'mt-8'} flex flex-wrap items-center justify-center gap-2`}>
+        {notebook ? (
+          <>
+            {behind ? (
+              <button onClick={() => onRewriteNotebook(memory.id)} disabled={rewriting} className="studio-button studio-button-gold">
+                {rewriting ? <LoaderCircle size={15} className="animate-spin" /> : <BookOpen size={15} />}
+                {rewriting ? 'Writing the notebook again…' : 'Write the notebook again'}
+              </button>
+            ) : (
+              <button onClick={() => onOpenMemory(memory.id, 'notebook')} className="studio-button studio-button-gold"><BookOpen size={15} />Open the notebook</button>
+            )}
+            {storyBehind ? (
+              <button onClick={() => onRetellStory(memory.id)} disabled={retelling} className="studio-button studio-button-gold">
+                {retelling ? <LoaderCircle size={15} className="animate-spin" /> : <Feather size={15} />}
+                {retelling ? 'Telling the story again…' : 'Tell the story again'}
+              </button>
+            ) : notebook.story ? (
+              <button onClick={() => onOpenMemory(memory.id, 'story')} className="studio-button studio-button-gold"><Feather size={15} />Read the story</button>
+            ) : null}
+          </>
+        ) : (
+          <button onClick={() => onOpenMemory(memory.id, 'questions')} className="studio-button studio-button-gold"><MessageCircle size={15} />Start its remembering session</button>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+        <button onClick={() => onMove(memory.id, -1)} disabled={index === 0} className="studio-button" aria-label="Move memory earlier"><ArrowLeft size={14} />Earlier</button>
+        <button onClick={() => onEdit(memory)} className="studio-button">Edit</button>
+        <button onClick={() => onMove(memory.id, 1)} disabled={index === count - 1} className="studio-button" aria-label="Move memory later">Later<ArrowRight size={14} /></button>
+      </div>
+      <div className="mt-6 text-center">
+        <button onClick={() => onDelete(memory)} className="memory-delete"><Trash2 size={13} />Delete this memory</button>
+      </div>
+    </article>
+  );
+}
+
 /** Answers to the director that enrich this memory, so the memory visibly grows. */
-function AddedDetails({ album, memoryId }: { album: MemoryAlbum; memoryId: string }) {
+function AddedDetails({ album, memoryId, onEditAnswer }: { album: MemoryAlbum; memoryId: string; onEditAnswer: MemoryActions['onEditAnswer'] }) {
   const details = album.directorNotes.filter(
     (note) => note.status === 'answered' && note.response && note.becameMemoryId === null && note.relatedMemoryIds.includes(memoryId),
   );
   if (!details.length) return null;
+  const label = `${details.length} ${details.length === 1 ? 'answer' : 'answers'} to the director`;
   return (
-    <ul className="mt-4 space-y-2 border-l border-amber-100/15 pl-3">
-      {details.map((note) => (
-        <li key={note.id} className="text-sm leading-6 text-white/55">
-          <span className="block text-[0.68rem] uppercase tracking-[0.1em] text-white/25">{note.approach === 'correction' ? 'Corrected in the screenplay' : note.question}</span>
-          {note.response}
-        </li>
-      ))}
-    </ul>
+    <details className="group mt-5">
+      <summary className="cursor-pointer list-none text-xs text-[var(--haze-soft)] hover:text-[var(--haze-ink)]">
+        <span className="group-open:hidden">{label}</span>
+        <span className="hidden group-open:inline">Fold the answers away</span>
+      </summary>
+      <ul className="mt-3 space-y-2 border-l border-[var(--haze-line)] pl-3">
+        {details.map((note) => (
+          <AnswerItem
+            key={note.id}
+            label={note.approach === 'correction' && !note.memoryId ? 'Corrected in the screenplay' : note.question}
+            source={answerSource(note)}
+            response={note.response ?? ''}
+            onSave={isEditableAnswer(note) ? (response) => onEditAnswer(note.id, response) : null}
+          />
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Where an answer was given, so a memory's own session and the album-wide questions stay distinct. */
+function answerSource(note: DirectorNote): string | null {
+  if (note.memoryId) return note.approach === 'correction' || note.approach === 'confirmation' || note.approach === 'not_quite' ? 'In the notebook' : 'Remembering session';
+  return isAlbumQuestion(note) ? 'Between the memories' : null;
+}
+
+function AnswerItem({ label, source, response, onSave }: { label: string; source: string | null; response: string; onSave: ((response: string) => Promise<void>) | null }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const changed = draft !== null && draft.trim().length >= 2 && draft.trim() !== response;
+
+  async function save() {
+    if (draft === null || !changed || !onSave) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(draft.trim());
+      setDraft(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'This answer could not be saved. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <li className="text-sm leading-6 text-[var(--haze-soft)]">
+      {source ? <span className="block text-xs italic text-[var(--haze-soft)] opacity-75">{source}</span> : null}
+      <span className="block text-[0.68rem] uppercase tracking-[0.1em] text-[var(--haze-soft)]">{label}</span>
+      {draft === null ? (
+        <span className="answer-text">
+          {response}
+          {onSave ? (
+            <button type="button" className="answer-edit" aria-label={`Edit your answer to “${label}”`} onClick={() => setDraft(response)}>
+              <Pencil size={12} />Edit
+            </button>
+          ) : null}
+        </span>
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            aria-label="Your answer"
+            className="haze-input mt-1 text-sm text-[var(--haze-ink)]"
+            autoFocus
+          />
+          {error ? <p role="alert" className="haze-alert mt-3">{error}</p> : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="submit" disabled={!changed || saving} className="studio-button studio-button-gold">{saving ? 'Saving…' : 'Save'}</button>
+            <button
+              type="button"
+              disabled={saving}
+              className="studio-button"
+              onClick={() => {
+                setDraft(null);
+                setError(null);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </li>
   );
 }

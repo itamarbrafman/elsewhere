@@ -6,6 +6,7 @@ import {
   answerDirectorNoteInputSchema,
   answerNotQuiteInputSchema,
   createAlbumInputSchema,
+  editDirectorAnswerInputSchema,
   draftMemoriesInputSchema,
   generateScreenplayInputSchema,
   reorderMemoriesInputSchema,
@@ -80,6 +81,8 @@ export async function albumRoutes(app: FastifyInstance, options: { albums: Album
 
   app.get('/albums', async () => options.albums.list());
 
+  app.get('/memories/recent', async () => albums.recentMemories());
+
   app.post('/albums', async (request, reply) => {
     const parsed = createAlbumInputSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send(invalidBody('Give the album a title and a central theme.', parsed.error.issues));
@@ -114,6 +117,10 @@ export async function albumRoutes(app: FastifyInstance, options: { albums: Album
     },
   );
 
+  app.delete<{ Params: { albumId: string; memoryId: string } }>('/albums/:albumId/memories/:memoryId', async (request) =>
+    albums.deleteMemory(request.params.albumId, request.params.memoryId, expectedRevision(request)),
+  );
+
   app.post<{ Params: { albumId: string } }>('/albums/:albumId/memories/reorder', async (request, reply) => {
     const parsed = reorderMemoriesInputSchema.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send(invalidBody('The new timeline order is invalid.', parsed.error.issues));
@@ -128,6 +135,15 @@ export async function albumRoutes(app: FastifyInstance, options: { albums: Album
       const parsed = answerDirectorNoteInputSchema.safeParse(request.body);
       if (!parsed.success) return reply.status(400).send(invalidBody('Give the director a little more context.', parsed.error.issues));
       return albums.answerDirectorNote(request.params.albumId, request.params.noteId, parsed.data, expectedRevision(request));
+    },
+  );
+
+  app.patch<{ Params: { albumId: string; noteId: string } }>(
+    '/albums/:albumId/director-notes/:noteId/answer',
+    async (request, reply) => {
+      const parsed = editDirectorAnswerInputSchema.safeParse(request.body);
+      if (!parsed.success) return reply.status(400).send(invalidBody('Write a little more first.', parsed.error.issues));
+      return albums.editDirectorAnswer(request.params.albumId, request.params.noteId, parsed.data, expectedRevision(request));
     },
   );
 

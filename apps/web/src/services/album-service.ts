@@ -6,10 +6,12 @@ import {
   answerNotQuiteInputSchema,
   createAlbumInputSchema,
   draftMemoriesInputSchema,
+  editDirectorAnswerInputSchema,
   generateScreenplayInputSchema,
   memoryAlbumSchema,
   memoryDraftsSchema,
   photoUploadSchema,
+  recentMemoriesSchema,
   reorderMemoriesInputSchema,
   reviewScreenplayLineInputSchema,
   updateMemoryInputSchema,
@@ -20,9 +22,11 @@ import {
   type AnswerDirectorNoteInput,
   type AnswerNotQuiteInput,
   type CreateAlbumInput,
+  type EditDirectorAnswerInput,
   type GenerateScreenplayInput,
   type MemoryAlbum,
   type MemoryDrafts,
+  type RecentMemory,
   type ReorderMemoriesInput,
   type ReviewScreenplayLineInput,
   type UpdateMemoryInput,
@@ -72,6 +76,10 @@ export async function listAlbums(): Promise<AlbumSummary[]> {
   return jsonRequest('/albums', { method: 'GET' }, (value) => albumSummarySchema.array().parse(value));
 }
 
+export async function listRecentMemories(): Promise<RecentMemory[]> {
+  return jsonRequest('/memories/recent', { method: 'GET' }, (value) => recentMemoriesSchema.parse(value));
+}
+
 export async function getAlbum(albumId: string): Promise<MemoryAlbum> {
   return jsonRequest(`/albums/${albumId}`, { method: 'GET' }, (value) => memoryAlbumSchema.parse(value));
 }
@@ -102,6 +110,14 @@ export async function updateMemory(albumId: string, memoryId: string, input: Upd
   );
 }
 
+export async function deleteMemory(albumId: string, memoryId: string, expectedRevision: number): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `/albums/${albumId}/memories/${memoryId}`,
+    { headers: basedOn(expectedRevision), method: 'DELETE' },
+    (value) => memoryAlbumSchema.parse(value),
+  );
+}
+
 export async function reorderMemories(albumId: string, input: ReorderMemoriesInput, expectedRevision: number): Promise<MemoryAlbum> {
   return jsonRequest(
     `/albums/${albumId}/memories/reorder`,
@@ -114,6 +130,14 @@ export async function directAlbum(albumId: string, expectedRevision: number): Pr
   return jsonRequest(
     `/albums/${albumId}/direct`,
     { headers: basedOn(expectedRevision), method: 'POST' },
+    (value) => memoryAlbumSchema.parse(value),
+  );
+}
+
+export async function editDirectorAnswer(albumId: string, noteId: string, input: EditDirectorAnswerInput, expectedRevision: number): Promise<MemoryAlbum> {
+  return jsonRequest(
+    `/albums/${albumId}/director-notes/${noteId}/answer`,
+    { headers: basedOn(expectedRevision), method: 'PATCH', body: JSON.stringify(editDirectorAnswerInputSchema.parse(input)) },
     (value) => memoryAlbumSchema.parse(value),
   );
 }

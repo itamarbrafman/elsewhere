@@ -55,6 +55,25 @@ describe('Elsewhere narrative studio API', () => {
     expect(albums.json()).toEqual([]);
   });
 
+  it('deletes one memory with its notebook and the questions only about it', async () => {
+    const testApp = await createTestApp();
+    const response = await testApp.inject({
+      method: 'DELETE',
+      url: `/v1/albums/${demoAlbum.id}/memories/memory-rooftop`,
+      headers: { 'if-match': '"3"' },
+    });
+    expect(response.statusCode).toBe(200);
+    const album = memoryAlbumSchema.parse(response.json());
+    expect(album.revision).toBe(4);
+    expect(album.memories.map((memory) => [memory.id, memory.position])).toEqual([['memory-platform', 0], ['memory-dawn', 1]]);
+    expect(album.notebooks.some((notebook) => notebook.memoryId === 'memory-rooftop')).toBe(false);
+    expect(album.directorNotes.map((note) => note.relatedMemoryIds)).toEqual([['memory-dawn']]);
+    expect(album.analysis?.memoryLights.map((lighting) => lighting.memoryId)).toEqual(['memory-platform', 'memory-dawn']);
+
+    const again = await testApp.inject({ method: 'DELETE', url: `/v1/albums/${demoAlbum.id}/memories/memory-rooftop` });
+    expect(again.statusCode).toBe(404);
+  });
+
   it('adds memories and makes timeline order part of the album revision', async () => {
     const testApp = await createTestApp();
     const created = await testApp.inject({
@@ -93,6 +112,22 @@ describe('Elsewhere narrative studio API', () => {
     expect(open.length).toBeLessThanOrEqual(3);
     expect(new Set(open.map((note: { question: string }) => note.question)).size).toBe(open.length);
     expect(response.json().analysis.cinematicAnchors.length).toBeGreaterThan(0);
+    const lights = response.json().analysis.memoryLights as { memoryId: string; light: string; subtitle: string }[];
+    expect(lights.map((lighting) => lighting.memoryId).sort()).toEqual(demoAlbum.memories.map((memory) => memory.id).sort());
+    expect(lights.every((lighting) => lighting.subtitle.split(' ').length <= 8)).toBe(true);
+  });
+
+  it('keeps a question waiting in a memory’s remembering session when the director reads the album again', async () => {
+    const testApp = await createTestApp();
+    const asked = await testApp.inject({ method: 'POST', url: `/v1/albums/${demoAlbum.id}/memories/memory-dawn/director/next` });
+    const sessionQuestion = asked.json().directorNotes.find((note: { memoryId: string | null; status: string }) => note.memoryId === 'memory-dawn' && note.status === 'open');
+    expect(sessionQuestion).toBeTruthy();
+
+    const read = await testApp.inject({ method: 'POST', url: `/v1/albums/${demoAlbum.id}/direct` });
+    expect(read.statusCode).toBe(200);
+    const notes = read.json().directorNotes as { id: string; memoryId: string | null; status: string }[];
+    expect(notes.find((note) => note.id === sessionQuestion.id)).toMatchObject({ status: 'open', memoryId: 'memory-dawn' });
+    expect(notes.some((note) => note.memoryId === null && note.status === 'open')).toBe(true);
   });
 
   it('starts an adaptive director interview from a single memory', async () => {
@@ -142,6 +177,34 @@ describe('Elsewhere narrative studio API', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ revision: 4, status: 'assembling' });
     expect(response.json().directorNotes[0]).toMatchObject({ status: 'answered' });
+  });
+
+  it('edits an answer already given, and only an answered one', async () => {
+    const testApp = await createTestApp();
+    const noteId = demoAlbum.directorNotes[0]!.id;
+    const unanswered = await testApp.inject({ method: 'PATCH', url: `/v1/albums/${demoAlbum.id}/director-notes/${noteId}/answer`, payload: { response: 'Too early.' } });
+    expect(unanswered.statusCode).toBe(400);
+
+    await testApp.inject({ method: 'POST', url: `/v1/albums/${demoAlbum.id}/director-notes/${noteId}/answer`, payload: { response: 'We walked in silence.' } });
+    const edited = await testApp.inject({
+      method: 'PATCH',
+      url: `/v1/albums/${demoAlbum.id}/director-notes/${noteId}/answer`,
+      headers: { 'if-match': '"4"' },
+      payload: { response: 'We walked in silence until the bridge.' },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toMatchObject({ revision: 5 });
+    expect(edited.json().directorNotes[0]).toMatchObject({ status: 'answered', response: 'We walked in silence until the bridge.' });
+  });
+
+  it('refuses to edit a correction made in the notebook, which must be changed there', async () => {
+    const now = demoAlbum.createdAt;
+    const correction = { ...demoAlbum.directorNotes[0]!, id: 'note-correction', approach: 'correction' as const, memoryId: 'memory-dawn', relatedMemoryIds: ['memory-dawn'], status: 'answered' as const, response: 'It was snowing.', createdAt: now, updatedAt: now };
+    const testApp = await buildApp({ albums: new InMemoryAlbumRepository([{ ...structuredClone(demoAlbum), directorNotes: [correction] }]) });
+    app = testApp;
+    const response = await testApp.inject({ method: 'PATCH', url: `/v1/albums/${demoAlbum.id}/director-notes/note-correction/answer`, payload: { response: 'It was sleeting.' } });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toMatch(/notebook or the screenplay/);
   });
 
   it('dismisses an open director note without changing the source revision', async () => {
